@@ -902,6 +902,15 @@ struct fuse_operations {
 			 off_t pos_in, uint64_t length_in,
 			 uint32_t opflags_in, ssize_t written_in,
 			 const struct fuse_file_iomap *iomap);
+
+	/**
+	 * Respond to the outcome of a file IO operation.
+	 */
+	int (*iomap_ioend)(const char *path, uint64_t nodeid,
+			   uint64_t attr_ino, off_t pos_in,
+			   uint64_t written_in, uint32_t ioendflags_in,
+			   int error_in, uint32_t dev_in,
+			   uint64_t new_addr_in, off_t *newsize);
 };
 
 /** Extra context that may be needed by some filesystems
