@@ -526,6 +526,11 @@ struct fuse_loop_config_v1 {
 #define FUSE_CAP_IOMAP (1ULL << 32)
 
 /**
+ * Client supports using iomap for direct I/O file operations
+ */
+#define FUSE_CAP_IOMAP_DIRECTIO (1ULL << 33)
+
+/**
  * Ioctl flags
  *
  * FUSE_IOCTL_COMPAT: 32bit compat ioctl on 64bit machine
@@ -1181,6 +1186,18 @@ struct fuse_iomap {
 	uint32_t dev;		/* device cookie */
 };
 #endif /* FUSE_USE_VERSION >= 318 */
+
+/* out of place write extent */
+#define FUSE_IOMAP_IOEND_SHARED		(1U << 0)
+/* unwritten extent */
+#define FUSE_IOMAP_IOEND_UNWRITTEN	(1U << 1)
+/* don't merge into previous ioend */
+#define FUSE_IOMAP_IOEND_BOUNDARY	(1U << 2)
+/* is direct I/O */
+#define FUSE_IOMAP_IOEND_DIRECT		(1U << 3)
+
+/* is append ioend */
+#define FUSE_IOMAP_IOEND_APPEND		(1U << 15)
 
 /* ----------------------------------------------------------- *
  * Compatibility stuff					       *
