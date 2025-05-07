@@ -517,6 +517,11 @@ struct fuse_loop_config_v1 {
  */
 #define FUSE_CAP_ALLOW_IDMAP (1ULL << 32)
 
+/*
+ * Client supports using iomap for regular file operations
+ */
+#define FUSE_CAP_IOMAP (1ULL << 33)
+
 /**
  * Ioctl flags
  *
