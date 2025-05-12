@@ -530,6 +530,11 @@ struct fuse_loop_config_v1 {
  */
 #define FUSE_CAP_IOMAP_DIRECTIO (1ULL << 33)
 
+/*
+ * Client supports using iomap for pagecache I/O file operations
+ */
+#define FUSE_CAP_IOMAP_PAGECACHE (1ULL << 34)
+
 /**
  * Ioctl flags
  *
