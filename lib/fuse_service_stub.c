@@ -104,3 +104,8 @@ int fuse_service_exit(int ret)
 {
 	return ret;
 }
+
+uint64_t fuse_service_discover_iomap(struct fuse_service *sf)
+{
+	return 0;
+}
