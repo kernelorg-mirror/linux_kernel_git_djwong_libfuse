@@ -206,6 +206,18 @@ int fuse_service_send_goodbye(struct fuse_service *sf, int exitcode);
  */
 int fuse_service_exit(int ret);
 
+#if FUSE_MAKE_VERSION(3, 99) <= FUSE_USE_VERSION
+/**
+ * Discover the kernel's iomap capabilities.  Returns FUSE_CAP_IOMAP_* flags.
+ *
+ * @param fd open file descriptor to a fuse device, or -1 if you're running
+ *           in the same process that will call mount().
+ * @return FUSE_IOMAP_SUPPORT_* flags
+ */
+uint64_t fuse_service_discover_iomap(struct fuse_service *sf);
+
+#endif /* FUSE_USE_VERSION >= FUSE_MAKE_VERSION(3, 99) */
+
 #endif /* FUSE_USE_VERSION >= FUSE_MAKE_VERSION(3, 19) */
 
 #ifdef __cplusplus
