@@ -221,6 +221,8 @@ FUSE_3.18 {
 		fuse_add_direntry_plus_iflags;
 		fuse_discover_iomap;
 		fuse_reply_iomap_config;
+		fuse_lowlevel_notify_iomap_upsert;
+		fuse_lowlevel_notify_iomap_inval;
 } FUSE_3.17;
 
 # Local Variables:
