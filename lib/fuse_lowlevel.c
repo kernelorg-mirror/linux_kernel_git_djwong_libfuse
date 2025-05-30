@@ -3776,6 +3776,83 @@ int fuse_lowlevel_iomap_device_invalidate(struct fuse_session *se, int dev,
 	return send_notify_iov(se, FUSE_NOTIFY_IOMAP_DEV_INVAL, iov, 2);
 }
 
+int fuse_lowlevel_iomap_upsert_mappings(struct fuse_session *se,
+					fuse_ino_t nodeid, uint64_t attr_ino,
+					const struct fuse_file_iomap *read,
+					const struct fuse_file_iomap *write)
+{
+	struct fuse_iomap_upsert_mappings_out outarg = {
+		.nodeid		= nodeid,
+		.attr_ino	= attr_ino,
+		.read		= {
+			.type	= FUSE_IOMAP_TYPE_NOCACHE,
+		},
+		.write		= {
+			.type	= FUSE_IOMAP_TYPE_NOCACHE,
+		}
+	};
+	struct iovec iov[2];
+
+	if (!se)
+		return -EINVAL;
+
+	if (se->conn.proto_minor < 99)
+		return -ENOSYS;
+
+	if (!read && !write)
+		return 0;
+
+	if (read)
+		fuse_iomap_to_kernel(&outarg.read, read);
+
+	if (write)
+		fuse_iomap_to_kernel(&outarg.write, write);
+
+	iov[1].iov_base = &outarg;
+	iov[1].iov_len = sizeof(outarg);
+
+	return send_notify_iov(se, FUSE_NOTIFY_IOMAP_UPSERT_MAPPINGS, iov, 2);
+}
+
+static inline void
+fuse_iomap_range_to_kernel(struct fuse_range *range,
+			   const struct fuse_file_range *firange)
+{
+	range->offset = firange->offset;
+	range->length = firange->length;
+}
+
+int fuse_lowlevel_iomap_inval_mappings(struct fuse_session *se,
+				       fuse_ino_t nodeid, uint64_t attr_ino,
+				       const struct fuse_file_range *read,
+				       const struct fuse_file_range *write)
+{
+	struct fuse_iomap_inval_mappings_out outarg = {
+		.nodeid		= nodeid,
+		.attr_ino	= attr_ino,
+	};
+	struct iovec iov[2];
+
+	if (!se)
+		return -EINVAL;
+
+	if (se->conn.proto_minor < 99)
+		return -ENOSYS;
+
+	if (!read && !write)
+		return 0;
+
+	if (read)
+		fuse_iomap_range_to_kernel(&outarg.read, read);
+	if (write)
+		fuse_iomap_range_to_kernel(&outarg.write, write);
+
+	iov[1].iov_base = &outarg;
+	iov[1].iov_len = sizeof(outarg);
+
+	return send_notify_iov(se, FUSE_NOTIFY_IOMAP_INVAL_MAPPINGS, iov, 2);
+}
+
 struct fuse_retrieve_req {
 	struct fuse_notify_req nreq;
 	void *cookie;
