@@ -1164,6 +1164,7 @@ int fuse_convert_to_conn_want_ext(struct fuse_conn_info *conn);
  */
 #if FUSE_USE_VERSION >= FUSE_MAKE_VERSION(3, 18)
 #define FUSE_IOMAP_TYPE_PURE_OVERWRITE	(0xFFFF) /* use read mapping data */
+#define FUSE_IOMAP_TYPE_NULL		(0xFFFE) /* no mapping here */
 #define FUSE_IOMAP_TYPE_HOLE		0	/* no blocks allocated, need allocation */
 #define FUSE_IOMAP_TYPE_DELALLOC	1	/* delayed allocation blocks */
 #define FUSE_IOMAP_TYPE_MAPPED		2	/* blocks allocated at @addr */
@@ -1208,6 +1209,11 @@ struct fuse_iomap {
 	uint32_t dev;		/* device cookie */
 };
 
+struct fuse_iomap_inval {
+	uint64_t offset;	/* file offset to invalidate, bytes */
+	uint64_t length;	/* length to invalidate, bytes */
+};
+
 /* out of place write extent */
 #define FUSE_IOMAP_IOEND_SHARED		(1U << 0)
 /* unwritten extent */
@@ -1219,6 +1225,9 @@ struct fuse_iomap {
 
 /* is append ioend */
 #define FUSE_IOMAP_IOEND_APPEND		(1U << 15)
+
+/* invalidate to end of file */
+#define FUSE_IOMAP_INVAL_TO_EOF		(~0ULL)
 
 #endif /* FUSE_USE_VERSION >= 318 */
 

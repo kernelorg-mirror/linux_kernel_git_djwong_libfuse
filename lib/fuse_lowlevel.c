@@ -3231,6 +3231,88 @@ int fuse_lowlevel_notify_store(struct fuse_session *se, fuse_ino_t ino,
 	return res;
 }
 
+int fuse_lowlevel_notify_iomap_upsert(struct fuse_session *se,
+				      fuse_ino_t nodeid, uint64_t attr_ino,
+				      const struct fuse_iomap *read_iomap,
+				      const struct fuse_iomap *write_iomap)
+{
+	struct fuse_iomap_upsert_out outarg = {
+		.nodeid		= nodeid,
+		.attr_ino	= attr_ino,
+	};
+	struct iovec iov[2];
+
+	if (!se)
+		return -EINVAL;
+
+	if (se->conn.proto_minor < 44)
+		return -ENOSYS;
+
+	if (!read_iomap && !write_iomap)
+		return 0;
+
+	if (read_iomap) {
+		outarg.read_offset = read_iomap->offset;
+		outarg.read_length = read_iomap->length;
+		outarg.read_addr = read_iomap->addr;
+		outarg.read_type = read_iomap->type;
+		outarg.read_flags = read_iomap->flags;
+		outarg.read_dev = read_iomap->dev;
+	} else {
+		outarg.read_type = FUSE_IOMAP_TYPE_NULL;
+	}
+
+	if (write_iomap) {
+		outarg.write_offset = write_iomap->offset;
+		outarg.write_length = write_iomap->length;
+		outarg.write_addr = write_iomap->addr;
+		outarg.write_type = write_iomap->type;
+		outarg.write_flags = write_iomap->flags;
+		outarg.write_dev = write_iomap->dev;
+	} else {
+		outarg.write_type = FUSE_IOMAP_TYPE_NULL;
+	}
+
+	iov[1].iov_base = &outarg;
+	iov[1].iov_len = sizeof(outarg);
+
+	return send_notify_iov(se, FUSE_NOTIFY_IOMAP_UPSERT, iov, 2);
+}
+
+int fuse_lowlevel_notify_iomap_inval(struct fuse_session *se,
+				     fuse_ino_t nodeid,
+				     const struct fuse_iomap_inval *read,
+				     const struct fuse_iomap_inval *write)
+{
+	struct fuse_iomap_inval_out outarg = {
+		.nodeid		= nodeid,
+	};
+	struct iovec iov[2];
+
+	if (!se)
+		return -EINVAL;
+
+	if (se->conn.proto_minor < 44)
+		return -ENOSYS;
+
+	if (!read && !write)
+		return 0;
+
+	if (read) {
+		outarg.read_offset = read->offset;
+		outarg.read_length = read->length;
+	}
+	if (write) {
+		outarg.write_offset = write->offset;
+		outarg.write_length = write->length;
+	}
+
+	iov[1].iov_base = &outarg;
+	iov[1].iov_len = sizeof(outarg);
+
+	return send_notify_iov(se, FUSE_NOTIFY_IOMAP_INVAL, iov, 2);
+}
+
 struct fuse_retrieve_req {
 	struct fuse_notify_req nreq;
 	void *cookie;
