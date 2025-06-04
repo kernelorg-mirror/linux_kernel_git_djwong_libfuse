@@ -580,6 +580,34 @@ int fuse_passthrough_close(fuse_req_t req, int backing_id)
 	return ret;
 }
 
+int fuse_iomap_add_device(struct fuse_session *se, int fd, unsigned int flags)
+{
+	struct fuse_backing_map map = {
+		.fd = fd,
+		.flags = flags,
+	};
+	int ret;
+
+	ret = ioctl(se->fd, FUSE_DEV_IOC_IOMAP_DEV_ADD, &map);
+	if (ret < 0) {
+		int err = errno;
+
+		if (errno == ENOTTY)
+			errno = ENOSYS;
+
+		fuse_log(FUSE_LOG_ERR, "fuse: iomap_dev_add: %s\n",
+			 strerror(errno));
+		return -err;
+	}
+	if (ret == 0) {
+		/* not supposed to happen */
+		fuse_log(FUSE_LOG_ERR, "fuse: iomap_dev_add: garbage return\n");
+		return -EIO;
+	}
+
+	return ret;
+}
+
 int fuse_reply_open(fuse_req_t req, const struct fuse_file_info *f)
 {
 	struct fuse_open_out arg;
