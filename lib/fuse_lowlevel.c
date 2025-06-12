@@ -135,6 +135,37 @@ static void convert_attr(const struct fuse_setattr_in *attr, struct stat *stbuf)
 	ST_CTIM_NSEC_SET(stbuf, attr->ctimensec);
 }
 
+#ifdef STATX_BASIC_STATS
+static void convert_statx(const struct statx *stx, struct fuse_statx *stbuf)
+{
+	stbuf->mask = stx->stx_mask & (STATX_BASIC_STATS | STATX_BTIME);
+	stbuf->blksize		= stx->stx_blksize;
+	stbuf->attributes	= stx->stx_attributes;
+	stbuf->nlink		= stx->stx_nlink;
+	stbuf->uid		= stx->stx_uid;
+	stbuf->gid		= stx->stx_gid;
+	stbuf->mode		= stx->stx_mode;
+	stbuf->ino		= stx->stx_ino;
+	stbuf->size		= stx->stx_size;
+	stbuf->blocks		= stx->stx_blocks;
+	stbuf->attributes_mask	= stx->stx_attributes_mask;
+	stbuf->rdev_major	= stx->stx_rdev_major;
+	stbuf->rdev_minor	= stx->stx_rdev_minor;
+	stbuf->dev_major	= stx->stx_dev_major;
+	stbuf->dev_minor	= stx->stx_dev_minor;
+
+	stbuf->atime.tv_sec	= stx->stx_atime.tv_sec;
+	stbuf->btime.tv_sec	= stx->stx_btime.tv_sec;
+	stbuf->ctime.tv_sec	= stx->stx_ctime.tv_sec;
+	stbuf->mtime.tv_sec	= stx->stx_mtime.tv_sec;
+
+	stbuf->atime.tv_nsec	= stx->stx_atime.tv_nsec;
+	stbuf->btime.tv_nsec	= stx->stx_btime.tv_nsec;
+	stbuf->ctime.tv_nsec	= stx->stx_ctime.tv_nsec;
+	stbuf->mtime.tv_nsec	= stx->stx_mtime.tv_nsec;
+}
+#endif
+
 static	size_t iov_length(const struct iovec *iov, size_t count)
 {
 	size_t seg;
@@ -2531,6 +2562,58 @@ static void do_iomap_ioend(fuse_req_t req, const fuse_ino_t nodeid,
 	_do_iomap_ioend(req, nodeid, inarg, NULL);
 }
 
+#ifdef STATX_BASIC_STATS
+int fuse_reply_statx(fuse_req_t req, const struct statx *statx,
+		     double attr_timeout)
+{
+	struct fuse_statx_out arg = {
+		.attr_valid = calc_timeout_sec(attr_timeout),
+		.attr_valid_nsec = calc_timeout_nsec(attr_timeout),
+	};
+
+	convert_statx(statx, &arg.stat);
+	return send_reply_ok(req, &arg, sizeof(arg));
+}
+
+static void _do_statx(fuse_req_t req, const fuse_ino_t nodeid,
+		      const void *op_in, const void *in_payload)
+{
+	(void)in_payload;
+	const struct fuse_statx_in *arg = op_in;
+	struct fuse_file_info *fip = NULL;
+	struct fuse_file_info fi;
+
+	if (arg->getattr_flags & FUSE_GETATTR_FH) {
+		memset(&fi, 0, sizeof(fi));
+		fi.fh = arg->fh;
+		fip = &fi;
+	}
+
+	if (req->se->op.statx)
+		req->se->op.statx(req, nodeid, arg->sx_flags, arg->sx_mask,
+				  fip);
+	else
+		fuse_reply_err(req, ENOSYS);
+}
+#else
+int fuse_reply_statx(fuse_req_t req, const struct statx *statx,
+		     double attr_timeout)
+{
+	return -ENOSYS;
+}
+
+static void _do_statx(fuse_req_t req, const fuse_ino_t nodeid,
+		      const void *op_in, const void *in_payload)
+{
+	fuse_reply_err(req, ENOSYS);
+}
+#endif /* STATX_BASIC_STATS */
+
+static void do_statx(fuse_req_t req, const fuse_ino_t nodeid, const void *inarg)
+{
+	_do_statx(req, nodeid, inarg, NULL);
+}
+
 static bool want_flags_valid(uint64_t capable, uint64_t want)
 {
 	uint64_t unknown_flags = want & (~capable);
@@ -3491,6 +3574,7 @@ static struct {
 	[FUSE_RENAME2]     = { do_rename2,      "RENAME2"    },
 	[FUSE_COPY_FILE_RANGE] = { do_copy_file_range, "COPY_FILE_RANGE" },
 	[FUSE_LSEEK]	   = { do_lseek,       "LSEEK"	     },
+	[FUSE_STATX]	   = { do_statx,       "STATX"	     },
 	[FUSE_IOMAP_BEGIN] = { do_iomap_begin,	"IOMAP_BEGIN" },
 	[FUSE_IOMAP_END]   = { do_iomap_end,	"IOMAP_END" },
 	[FUSE_IOMAP_IOEND] = { do_iomap_ioend,	"IOMAP_IOEND" },
@@ -3548,6 +3632,7 @@ static struct {
 	[FUSE_RENAME2]		= { _do_rename2,	"RENAME2" },
 	[FUSE_COPY_FILE_RANGE]	= { _do_copy_file_range, "COPY_FILE_RANGE" },
 	[FUSE_LSEEK]		= { _do_lseek,		"LSEEK" },
+	[FUSE_STATX]		= { _do_statx,		"STATX" },
 	[FUSE_IOMAP_BEGIN]	= { _do_iomap_begin,	"IOMAP_BEGIN" },
 	[FUSE_IOMAP_END]	= { _do_iomap_end,	"IOMAP_END" },
 	[FUSE_IOMAP_IOEND]	= { _do_iomap_ioend,	"IOMAP_IOEND" },
