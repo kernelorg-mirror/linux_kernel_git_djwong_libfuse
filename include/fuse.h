@@ -323,6 +323,7 @@ struct fuse_config {
 	uint64_t reserved[48];
 };
 
+struct statx;
 
 /**
  * The file system operations:
@@ -895,6 +896,16 @@ struct fuse_operations {
 	 * Flush the entire filesystem to disk.
 	 */
 	int (*syncfs) (const char *path);
+
+	/**
+	 * Return detailed attributes about a file.
+	 *
+	 * File information should be written to the statx struct.
+	 * The size parameter is the size of the statx structure.
+	 */
+	int (*statx) (const char *path, uint32_t statx_flags,
+		      uint32_t statx_mask, struct statx *statx, size_t size,
+		      struct fuse_file_info *fi);
 #endif /* FUSE_USE_VERSION >= 318 */
 };
 
