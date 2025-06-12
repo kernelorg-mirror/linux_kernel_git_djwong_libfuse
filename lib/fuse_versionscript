@@ -223,6 +223,8 @@ FUSE_3.18 {
 		fuse_reply_iomap_config;
 		fuse_lowlevel_notify_iomap_upsert;
 		fuse_lowlevel_notify_iomap_inval;
+
+		fuse_reply_statx;
 } FUSE_3.17;
 
 # Local Variables:
