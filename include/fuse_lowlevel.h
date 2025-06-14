@@ -1457,6 +1457,22 @@ struct fuse_lowlevel_ops {
 	 * @param flags zero, currently
 	 */
 	void (*shutdownfs) (fuse_req_t req, fuse_ino_t ino, uint64_t flags);
+
+	/*
+	 * Flush the entire filesystem to disk.
+	 *
+	 * If this request is answered with an error code of ENOSYS, this is
+	 * treated as a permanent failure, i.e. all future syncfs() requests
+	 * will fail with the same error code without being sent to the
+	 * filesystem process.
+	 *
+	 * Valid replies:
+	 *   fuse_reply_err
+	 *
+	 * @param req request handle
+	 * @param ino the inode number
+	 */
+	void (*syncfs) (fuse_req_t req, fuse_ino_t ino);
 };
 
 /**
