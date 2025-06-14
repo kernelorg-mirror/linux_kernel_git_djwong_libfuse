@@ -918,6 +918,11 @@ struct fuse_operations {
 	 * Shut down the filesystem
 	 */
 	int (*shutdownfs) (const char *path, uint64_t flags);
+
+	/*
+	 * Flush the entire filesystem to disk.
+	 */
+	int (*syncfs) (const char *path);
 };
 
 /** Extra context that may be needed by some filesystems
