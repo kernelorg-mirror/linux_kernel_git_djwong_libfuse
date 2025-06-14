@@ -906,6 +906,11 @@ struct fuse_operations {
 	 */
 	int (*iomap_config) (uint32_t flags, off_t maxbytes,
 			     struct fuse_iomap_config *cfg);
+
+	/**
+	 * Flush the entire filesystem to disk.
+	 */
+	int (*syncfs) (const char *path);
 #endif /* FUSE_USE_VERSION >= 399 */
 };
 
