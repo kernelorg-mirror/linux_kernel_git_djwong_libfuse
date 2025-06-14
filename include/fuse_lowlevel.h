@@ -1400,6 +1400,22 @@ struct fuse_lowlevel_ops {
 	 * @param maxbytes maximum supported file size
 	 */
 	void (*iomap_config) (fuse_req_t req, uint32_t flags, int64_t maxbytes);
+
+	/**
+	 * Flush the entire filesystem to disk.
+	 *
+	 * If this request is answered with an error code of ENOSYS, this is
+	 * treated as a permanent failure, i.e. all future syncfs() requests
+	 * will fail with the same error code without being sent to the
+	 * filesystem process.
+	 *
+	 * Valid replies:
+	 *   fuse_reply_err
+	 *
+	 * @param req request handle
+	 * @param ino the inode number
+	 */
+	void (*syncfs) (fuse_req_t req, fuse_ino_t ino);
 #endif /* FUSE_USE_VERSION >= 318 */
 };
 
