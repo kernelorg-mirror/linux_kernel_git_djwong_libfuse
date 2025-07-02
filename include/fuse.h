@@ -899,6 +899,13 @@ struct fuse_operations {
 	 */
 	int (*getattr_iflags) (const char *path, struct stat *buf,
 			       unsigned int *iflags, struct fuse_file_info *fi);
+
+	/**
+	 * Configure the filesystem geometry that will be used by iomap
+	 * files.
+	 */
+	int (*iomap_config) (uint32_t flags, off_t maxbytes,
+			     struct fuse_iomap_config *cfg);
 #endif /* FUSE_USE_VERSION >= 399 */
 };
 
