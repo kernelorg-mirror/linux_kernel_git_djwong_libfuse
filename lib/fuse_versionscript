@@ -220,6 +220,7 @@ FUSE_3.18 {
 		fuse_reply_entry_iflags;
 		fuse_add_direntry_plus_iflags;
 		fuse_discover_iomap;
+		fuse_reply_iomap_config;
 } FUSE_3.17;
 
 # Local Variables:
