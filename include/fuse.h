@@ -918,6 +918,13 @@ struct fuse_operations {
 	 */
 	int (*getattr_iflags)(const char *path, struct stat *buf,
 			      unsigned int *iflags, struct fuse_file_info *fi);
+
+	/**
+	 * Configure the filesystem geometry that will be used by iomap
+	 * files.
+	 */
+	int (*iomap_config)(const struct fuse_iomap_config_params *p,
+			    size_t psize, struct fuse_iomap_config *cfg);
 };
 
 /** Extra context that may be needed by some filesystems
