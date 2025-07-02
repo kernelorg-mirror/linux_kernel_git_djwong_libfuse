@@ -1425,6 +1425,21 @@ struct fuse_lowlevel_ops {
 			    uint64_t attr_ino, off_t pos, uint64_t written,
 			    uint32_t ioendflags, int error, uint32_t dev,
 			    uint64_t new_addr);
+
+	/**
+	 * Configure the filesystem geometry for iomap mode
+	 *
+	 * Valid replies:
+	 *   fuse_reply_iomap_config
+	 *   fuse_reply_err
+	 *
+	 * @param req request handle
+	 * @param p all available iomap configuration parameters
+	 * @param psize size of parameters structure
+	 */
+	void (*iomap_config)(fuse_req_t req,
+			     const struct fuse_iomap_config_params *p,
+			     size_t psize);
 };
 
 /**
@@ -1927,6 +1942,19 @@ int fuse_reply_iomap_begin(fuse_req_t req, const struct fuse_file_iomap *read,
  * @return zero for success, or negative errno on failure
  */
 int fuse_reply_iomap_ioend(fuse_req_t req, off_t newsize);
+
+/**
+ * Reply with iomap configuration
+ *
+ * Possible requests:
+ *   iomap_config
+ *
+ * @param req request handle
+ * @param cfg iomap configuration
+ * @return zero for success, -errno for failure to send reply
+ */
+int fuse_reply_iomap_config(fuse_req_t req,
+			    const struct fuse_iomap_config *cfg);
 
 /* ----------------------------------------------------------- *
  * Notification						       *
