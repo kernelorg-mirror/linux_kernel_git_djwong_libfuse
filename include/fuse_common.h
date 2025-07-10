@@ -526,6 +526,11 @@ struct fuse_loop_config_v1 {
 #define FUSE_CAP_IOMAP (1ULL << 32)
 
 /**
+ * Client supports using iomap for direct I/O file operations
+ */
+#define FUSE_CAP_IOMAP_DIRECTIO (1ULL << 33)
+
+/**
  * Ioctl flags
  *
  * FUSE_IOCTL_COMPAT: 32bit compat ioctl on 64bit machine
@@ -1230,6 +1235,8 @@ static inline bool fuse_iomap_need_write_allocate(unsigned int opflags,
 
 /* enable fsdax */
 #define FUSE_IFLAG_DAX			(1U << 0)
+/* use iomap for directio */
+#define FUSE_IFLAG_IOMAP_DIRECTIO	(1U << 1)
 
 #endif /* FUSE_USE_VERSION >= 399 */
 
