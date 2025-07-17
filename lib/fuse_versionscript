@@ -215,6 +215,10 @@ FUSE_3.18 {
 
 		fuse_reply_iomap_begin;
 		fuse_iomap_add_device;
+		fuse_reply_attr_iflags;
+		fuse_reply_create_iflags;
+		fuse_reply_entry_iflags;
+		fuse_add_direntry_plus_iflags;
 } FUSE_3.17;
 
 # Local Variables:

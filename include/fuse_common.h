@@ -1210,6 +1210,9 @@ struct fuse_iomap {
 /* is append ioend */
 #define FUSE_IOMAP_IOEND_APPEND		(1U << 15)
 
+/* enable fsdax */
+#define FUSE_IFLAG_DAX			(1U << 0)
+
 #endif /* FUSE_USE_VERSION >= 318 */
 
 /* ----------------------------------------------------------- *
