@@ -1228,6 +1228,9 @@ static inline bool fuse_iomap_need_write_allocate(unsigned int opflags,
 /* is append ioend */
 #define FUSE_IOMAP_IOEND_APPEND		(1U << 4)
 
+/* enable fsdax */
+#define FUSE_IFLAG_DAX			(1U << 0)
+
 #endif /* FUSE_USE_VERSION >= 399 */
 
 /* ----------------------------------------------------------- *
