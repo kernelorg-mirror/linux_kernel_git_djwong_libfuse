@@ -228,6 +228,9 @@ FUSE_3.19 {
 		fuse_session_stop_teardown_watchdog;
 } FUSE_3.18;
 
+FUSE_3.99 {
+} FUSE_3.19;
+
 # Local Variables:
 # indent-tabs-mode: t
 # End:
