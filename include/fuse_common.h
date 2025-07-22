@@ -1244,6 +1244,8 @@ static inline bool fuse_iomap_need_write_allocate(unsigned int opflags,
 #define FUSE_IFLAG_IOMAP_DIRECTIO	(1U << 1)
 /* use iomap for buffered io */
 #define FUSE_IFLAG_IOMAP_FILEIO		(1U << 2)
+/* use iomap for atomic writes */
+#define FUSE_IFLAG_IOMAP_ATOMIC		(1U << 3)
 
 /* Which fields are set in fuse_iomap_config_out? */
 #define FUSE_IOMAP_CONFIG_SID		(1 << 0ULL)

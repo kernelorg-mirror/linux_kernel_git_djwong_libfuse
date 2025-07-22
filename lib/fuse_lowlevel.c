@@ -128,6 +128,8 @@ static void convert_stat(const struct stat *stbuf, struct fuse_attr *attr,
 		attr->flags |= FUSE_ATTR_IOMAP_DIRECTIO;
 	if (iflags & FUSE_IFLAG_IOMAP_FILEIO)
 		attr->flags |= FUSE_ATTR_IOMAP_FILEIO;
+	if (iflags & FUSE_IFLAG_IOMAP_ATOMIC)
+		attr->flags |= FUSE_ATTR_IOMAP_ATOMIC;
 }
 
 static void convert_attr(const struct fuse_setattr_in *attr, struct stat *stbuf)
