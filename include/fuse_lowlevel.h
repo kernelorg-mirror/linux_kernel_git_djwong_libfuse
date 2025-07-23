@@ -1327,7 +1327,7 @@ struct fuse_lowlevel_ops {
 	void (*tmpfile) (fuse_req_t req, fuse_ino_t parent,
 			mode_t mode, struct fuse_file_info *fi);
 
-#ifdef HAVE_STATX
+#if FUSE_USE_VERSION >= FUSE_MAKE_VERSION(3, 18)
 	/**
 	 * Get extended file attributes.
 	 *

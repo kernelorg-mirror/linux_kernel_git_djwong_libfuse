@@ -854,7 +854,7 @@ struct fuse_operations {
 	 */
 	off_t (*lseek) (const char *, off_t off, int whence, struct fuse_file_info *);
 
-#ifdef HAVE_STATX
+#if FUSE_USE_VERSION >= FUSE_MAKE_VERSION(3, 18)
 	/**
 	 * Get extended file attributes.
 	 *
