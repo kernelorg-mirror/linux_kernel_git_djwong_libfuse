@@ -273,6 +273,8 @@ FUSE_3.99 {
 		fuse_lowlevel_iomap_set_blocksize;
 		fuse_lowlevel_iomap_upsert_mappings;
 		fuse_lowlevel_iomap_inval_mappings;
+		fuse_fs_iomap_upsert;
+		fuse_fs_iomap_inval;
 } FUSE_3.19;
 
 # Local Variables:
