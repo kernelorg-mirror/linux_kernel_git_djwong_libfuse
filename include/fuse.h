@@ -1411,6 +1411,13 @@ int fuse_fs_iomap_device_add(int fd, unsigned int flags);
 int fuse_fs_iomap_device_remove(int device_id);
 int fuse_fs_iomap_device_invalidate(int device_id, off_t offset, off_t length);
 
+struct fuse_file_iomap;
+int fuse_fs_iomap_upsert(uint64_t nodeid, uint64_t attr_ino,
+			 const struct fuse_file_iomap *read,
+			 const struct fuse_file_iomap *write);
+int fuse_fs_iomap_inval(uint64_t nodeid, loff_t read_off, uint64_t read_len,
+			loff_t write_off, uint64_t write_len);
+
 int fuse_notify_poll(struct fuse_pollhandle *ph);
 
 /**
