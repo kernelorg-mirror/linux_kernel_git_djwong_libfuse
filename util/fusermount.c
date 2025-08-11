@@ -733,7 +733,8 @@ static int do_mount(const char *mnt, const char **typep, mode_t rootmode,
 				} else if (opt_eq(s, len, "default_permissions") ||
 					   opt_eq(s, len, "allow_other") ||
 					   begins_with(s, "max_read=") ||
-					   begins_with(s, "blksize=")) {
+					   begins_with(s, "blksize=") ||
+					   begins_with(s, "root_nodeid=")) {
 					memcpy(d, s, len);
 					d += len;
 					*d++ = ',';
