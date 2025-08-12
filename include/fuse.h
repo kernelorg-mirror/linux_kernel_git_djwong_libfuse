@@ -1446,6 +1446,16 @@ int fuse_fs_iomap_device_add(int fd, unsigned int flags);
 int fuse_fs_iomap_device_remove(int device_id);
 
 /**
+ * Invalidate any pagecache for the given iomap (block) device.
+ *
+ * @param device_id device index as returned by fuse_lowlevel_iomap_device_add
+ * @param offset starting offset of the range to invalidate
+ * @param length length of the range to invalidate
+ * @return 0 on success, or negative errno on failure
+ */
+int fuse_fs_iomap_device_invalidate(int device_id, off_t offset, off_t length);
+
+/**
  * Decide if we can enable iomap mode for a particular file for an upper-level
  * fuse server.
  *
