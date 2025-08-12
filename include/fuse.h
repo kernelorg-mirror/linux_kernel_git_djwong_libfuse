@@ -1409,6 +1409,7 @@ void fuse_fs_destroy(struct fuse_fs *fs);
 
 int fuse_fs_iomap_device_add(int fd, unsigned int flags);
 int fuse_fs_iomap_device_remove(int device_id);
+int fuse_fs_iomap_device_invalidate(int device_id, off_t offset, off_t length);
 
 int fuse_notify_poll(struct fuse_pollhandle *ph);
 
