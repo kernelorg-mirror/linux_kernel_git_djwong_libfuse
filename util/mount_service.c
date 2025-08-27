@@ -410,6 +410,10 @@ static int mount_service_send_required_files(struct mount_service *mo,
 		return -1;
 	}
 
+	ret = fuse_lowlevel_add_iomap(mo->fusedevfd);
+	if (ret)
+		perror("mount.service: adding iomap capability");
+
 	ret = mount_service_send_file(mo, FUSE_SERVICE_ARGV, mo->argvfd);
 	close(mo->argvfd);
 	mo->argvfd = -1;
