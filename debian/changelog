@@ -1,3 +1,10 @@
+fuse3 (3.99.0-rc0~WIP-2025-09-20-1djwong1) bookworm-experimental; urgency=medium
+
+  * Update to libfuse3 as of 2025-09-19.
+  * Add iomap code.
+
+ -- Darrick J. Wong <djwong@djwong.org>  Sat, 20 Sep 2025 14:03:00 -0700
+
 fuse3 (3.17.4-1) unstable; urgency=medium
 
   * New upstream release.
