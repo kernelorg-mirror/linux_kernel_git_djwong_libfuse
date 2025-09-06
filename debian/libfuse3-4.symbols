@@ -8,4 +8,5 @@ libfuse3.so.4 #PACKAGE# #MINVER#
  (symver)FUSE_3.7 3.17.2
  (symver)FUSE_3.12 3.17.2
  (symver)FUSE_3.17 3.17.2
- (symver)FUSE_3.17.3 3.17.2
+ (symver)FUSE_3.18 3.17.2
+ (symver)FUSE_3.99 3.17.2
