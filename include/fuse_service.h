@@ -180,6 +180,17 @@ int fuse_service_receive_file(struct fuse_service *sf,
 int fuse_service_finish_file_requests(struct fuse_service *sf);
 
 /**
+ * Attach iomap to the fuse connection.
+ *
+ * @param sf service context
+ * @param mandatory true if the server requires iomap
+ * @param error result of trying to enable iomap
+ * @return 0 on success, or negative errno on failure
+ */
+int fuse_service_configure_iomap(struct fuse_service *sf, bool mandatory,
+				 int *error);
+
+/**
  * Require that the filesystem mount point have the expected file format
  * (S_IFDIR/S_IFREG).  Can be overridden when calling
  * fuse_service_session_mount.

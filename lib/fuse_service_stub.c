@@ -68,6 +68,12 @@ int fuse_service_finish_file_requests(struct fuse_service *sf)
 	return -EOPNOTSUPP;
 }
 
+int fuse_service_configure_iomap(struct fuse_service *sf, bool mandatory,
+				 int *error)
+{
+	return -EOPNOTSUPP;
+}
+
 void fuse_service_expect_mount_mode(struct fuse_service *sf,
 				    mode_t expected_fmt)
 {
