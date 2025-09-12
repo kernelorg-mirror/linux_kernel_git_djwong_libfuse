@@ -161,6 +161,17 @@ int fuse_service_receive_file(struct fuse_service *sf,
 int fuse_service_finish_file_requests(struct fuse_service *sf);
 
 /**
+ * Attach iomap to the fuse connection.
+ *
+ * @param sf service context
+ * @param mandatory true if the server requires iomap
+ * @param error result of trying to enable iomap
+ * @return 0 on success, or negative errno on failure
+ */
+int fuse_service_configure_iomap(struct fuse_service *sf, bool mandatory,
+				 int *error);
+
+/**
  * Bind a FUSE file system to the fuse session inside a fuse service process,
  * then ask the mount.service helper to mount the filesystem for us.  The fuse
  * client will begin sending requests to the fuse server immediately after

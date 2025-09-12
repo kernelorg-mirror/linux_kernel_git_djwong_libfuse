@@ -5274,3 +5274,10 @@ int fuse_lowlevel_disable_fsreclaim(struct fuse_session *se, int val)
 
 	return ret ? -errno : 0;
 }
+
+int fuse_lowlevel_add_iomap(int fd)
+{
+	int ret = ioctl(fd, FUSE_DEV_IOC_ADD_IOMAP);
+
+	return ret ? -errno : 0;
+}
