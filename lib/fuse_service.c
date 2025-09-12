@@ -1251,3 +1251,46 @@ uint64_t fuse_service_discover_iomap(struct fuse_service *sf)
 {
 	return fuse_lowlevel_discover_iomap(sf->fusedevfd);
 }
+
+int fuse_service_configure_iomap(struct fuse_service *sf, bool mandatory,
+				 int *errorp)
+{
+	struct fuse_service_iomap_command cmd = {
+		.p.magic = ntohl(FUSE_SERVICE_IOMAP_CMD),
+		.mode = mandatory ? ntohs(FUSE_IOMAP_MODE_MANDATORY) :
+				    ntohs(FUSE_IOMAP_MODE_OPTIONAL),
+	};
+	struct fuse_service_simple_reply reply = { };
+	ssize_t size;
+
+	size = __send_packet(sf, &cmd, sizeof(cmd));
+	if (size < 0) {
+		int error = errno;
+
+		fuse_log(FUSE_LOG_ERR, "fuse: send iomap command: %s\n",
+			 strerror(error));
+		return -error;
+	}
+
+	size = __recv_packet(sf, &reply, sizeof(reply));
+	if (size < 0) {
+		int error = errno;
+
+		fuse_log(FUSE_LOG_ERR, "fuse: iomap command reply: %s\n",
+			 strerror(error));
+		return -error;
+	}
+	if (size != sizeof(reply)) {
+		fuse_log(FUSE_LOG_ERR, "fuse: wrong iomap command reply size %zd, expected %zd\n",
+			 size, sizeof(reply));
+		return -EBADMSG;
+	}
+
+	if (ntohl(reply.p.magic) != FUSE_SERVICE_SIMPLE_REPLY) {
+		fuse_log(FUSE_LOG_ERR, "fuse: iomap command reply contains wrong magic!\n");
+		return -EBADMSG;
+	}
+
+	*errorp = ntohl(reply.error);
+	return 0;
+}
