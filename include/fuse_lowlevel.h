@@ -2755,7 +2755,6 @@ bool fuse_req_is_uring(fuse_req_t req);
 int fuse_req_get_payload(fuse_req_t req, char **payload, size_t *payload_sz,
 			 void **mr);
 
-
 /**
  * Discover the kernel's iomap capabilities.  Returns FUSE_CAP_IOMAP_* flags.
  *
@@ -2764,6 +2763,16 @@ int fuse_req_get_payload(fuse_req_t req, char **payload, size_t *payload_sz,
  * @return FUSE_IOMAP_SUPPORT_* flags
  */
 uint64_t fuse_lowlevel_discover_iomap(int fd);
+
+/**
+ * Request that iomap capabilities be added to this fuse device.  This enables
+ * a privileged mount helper to convey the privileges that allow iomap usage to
+ * a completely unprivileged fuse server.
+ *
+ * @param fd open file descriptor to a fuse device
+ * @return 0 on success, -1 on failure with errno set
+ */
+int fuse_lowlevel_add_iomap(int fd);
 
 #ifdef __cplusplus
 }
