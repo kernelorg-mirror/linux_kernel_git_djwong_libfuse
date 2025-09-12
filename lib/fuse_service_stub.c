@@ -109,3 +109,9 @@ uint64_t fuse_service_discover_iomap(struct fuse_service *sf)
 {
 	return 0;
 }
+
+int fuse_service_configure_iomap(struct fuse_service *sf, bool mandatory,
+				 int *error)
+{
+	return -EOPNOTSUPP;
+}

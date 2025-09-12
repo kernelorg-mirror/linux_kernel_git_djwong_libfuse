@@ -88,6 +88,9 @@ struct mount_service {
 
 	/* is this a fuseblk mount? */
 	bool fuseblk;
+
+	/* did someone try to configure iomap already? */
+	bool iomap_configured;
 };
 
 static ssize_t __send_fd(struct mount_service *mo,
@@ -540,6 +543,23 @@ static int mount_service_send_file_error(struct mount_service *mo, int error,
 out_req:
 	free(req);
 	return ret;
+}
+
+static int mount_service_config_iomap(struct mount_service *mo,
+				      bool mandatory)
+{
+	int ret;
+
+	mo->iomap_configured = true;
+
+	ret = fuse_lowlevel_add_iomap(mo->fusedevfd);
+	if (ret && mandatory) {
+		fprintf(stderr, "%s: adding iomap capability: %s\n",
+			mo->msgtag, strerror(errno));
+		return -1;
+	}
+
+	return 0;
 }
 
 static int mount_service_send_required_files(struct mount_service *mo,
@@ -1285,6 +1305,50 @@ static int mount_service_handle_mountpoint_cmd(struct mount_service *mo,
 	return attach_to_mountpoint(mo, expected_fmt, mntpt);
 }
 
+static int mount_service_handle_iomap_cmd(struct mount_service *mo,
+					  struct fuse_service_packet *p,
+					  size_t psz)
+{
+	struct fuse_service_iomap_command *oc =
+			container_of(p, struct fuse_service_iomap_command, p);
+	bool mandatory = false;
+	int ret;
+
+	if (psz != sizeof(struct fuse_service_iomap_command)) {
+		fprintf(stderr, "%s: iomap command wrong size\n",
+			mo->msgtag);
+		return mount_service_send_reply(mo, EINVAL);
+	}
+
+	if (oc->padding) {
+		fprintf(stderr, "%s: invalid iomap command\n",
+			mo->msgtag);
+		return mount_service_send_reply(mo, EINVAL);
+	}
+
+	switch (ntohs(oc->mode)) {
+	case FUSE_IOMAP_MODE_MANDATORY:
+		mandatory = true;
+		fallthrough;
+	case FUSE_IOMAP_MODE_OPTIONAL:
+		ret = mount_service_config_iomap(mo, mandatory);
+		if (ret < 0) {
+			/*
+			 * Ok to return 0 here, fuse servers can fall back
+			 * if there's no iomap support.
+			 */
+			return mount_service_send_reply(mo, EPERM);
+		}
+		break;
+	default:
+		fprintf(stderr, "%s: invalid iomap command mode\n",
+			mo->msgtag);
+		return mount_service_send_reply(mo, EINVAL);
+	}
+
+	return mount_service_send_reply(mo, 0);
+}
+
 static inline int format_libfuse_mntopts(char *buf, size_t bufsz,
 					 const struct mount_service *mo,
 					 const struct stat *stbuf)
@@ -1770,6 +1834,13 @@ static int mount_service_handle_mount_cmd(struct mount_service *mo,
 			return mount_service_send_reply(mo, -ret);
 	}
 
+	/*
+	 * If nobody tried to configure iomap, try to enable it but don't
+	 * fail if we can't.
+	 */
+	if (!mo->iomap_configured)
+		mount_service_config_iomap(mo, false);
+
 	if (mo->fsopenfd >= 0) {
 		ret = mount_service_fsopen_mount(mo, oc, &stbuf);
 		if (ret != FUSE_MOUNT_FALLBACK_NEEDED)
@@ -1966,6 +2037,9 @@ int mount_service_main(int argc, char *argv[])
 			break;
 		case FUSE_SERVICE_MTABOPTS_CMD:
 			ret = mount_service_handle_mtabopts_cmd(&mo, p, sz);
+			break;
+		case FUSE_SERVICE_IOMAP_CMD:
+			ret = mount_service_handle_iomap_cmd(&mo, p, sz);
 			break;
 		case FUSE_SERVICE_MOUNT_CMD:
 			ret = mount_service_handle_mount_cmd(&mo, p, sz);
