@@ -265,6 +265,8 @@ FUSE_3.99 {
 		fuse_fs_iomap_device_invalidate;
 		fuse_lowlevel_disable_fsreclaim;
 		fuse_loopdev_setup;
+		fuse_lowlevel_add_iomap;
+		fuse_service_configure_iomap;
 } FUSE_3.19;
 
 # Local Variables:
