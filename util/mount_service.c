@@ -25,15 +25,20 @@
 #include <limits.h>
 #include <sys/stat.h>
 #include <arpa/inet.h>
+#ifdef HAVE_STRUCT_LOOP_CONFIG_INFO
+# include <linux/loop.h>
+#endif
 
 #include "mount_util.h"
 #include "util.h"
 #include "fuse_i.h"
 #include "fuse_service_priv.h"
+#include "fuse_loopdev.h"
 #include "mount_service.h"
 
 #define FUSE_KERN_DEVICE_ENV	"FUSE_KERN_DEVICE"
 #define FUSE_DEV		"/dev/fuse"
+#define LOOPCTL			"/dev/loop-control"
 
 struct mount_service {
 	/* alleged fuse subtype based on -t cli argument */
@@ -557,6 +562,30 @@ static int prepare_bdev(struct fuse_service_open_command *oc, int fd)
 	return 0;
 }
 
+static int prepare_loopdev(struct fuse_service_open_command *oc, int *fd)
+{
+	int reg_fd = *fd;
+	int loop_fd = -1;
+	int ret;
+
+	ret = fuse_loopdev_setup(reg_fd, ntohl(oc->open_flags), oc->path, 5,
+				 &loop_fd, NULL);
+	if (ret || loop_fd < 0) {
+		/*
+		 * If the setup function returned EBUSY, there is already a
+		 * loop device backed by this file, so we must return an error.
+		 * For any other type of error we'll send back the original
+		 * file we opened.
+		 */
+		return errno == EBUSY ? EBUSY : 0;
+	}
+
+	/* Substitute the loop device for the regular file. */
+	close(reg_fd);
+	*fd = loop_fd;
+	return 0;
+}
+
 static int mount_service_handle_open_path(struct mount_service *mo, mode_t mode,
 					  struct fuse_service_packet *p)
 {
@@ -580,6 +609,15 @@ static int mount_service_handle_open_path(struct mount_service *mo, mode_t mode,
 		if (errno != EBUSY)
 			perror(oc->path);
 		return mount_service_send_file_error(mo, error, oc->path);
+	}
+
+	if (request_flags & FUSE_SERVICE_OPEN_TRYLOOP) {
+		ret = prepare_loopdev(oc, &fd);
+		if (ret) {
+			close(fd);
+			return mount_service_send_file_error(mo, ret,
+							     oc->path);
+		}
 	}
 
 	if (S_ISBLK(mode)) {
