@@ -215,7 +215,8 @@ out_req:
 	return ret;
 }
 
-#define FUSE_SERVICE_REQUEST_FILE_FLAGS	(FUSE_SERVICE_REQUEST_FILE_QUIET)
+#define FUSE_SERVICE_REQUEST_FILE_FLAGS	(FUSE_SERVICE_REQUEST_FILE_QUIET | \
+					 FUSE_SERVICE_REQUEST_FILE_TRYLOOP)
 
 static int fuse_service_request_path(struct fuse_service *sf, const char *path,
 				     mode_t expected_fmt, int open_flags,
@@ -237,6 +238,8 @@ static int fuse_service_request_path(struct fuse_service *sf, const char *path,
 
 	if (request_flags & FUSE_SERVICE_REQUEST_FILE_QUIET)
 		rqflags |= FUSE_SERVICE_OPEN_QUIET;
+	if (request_flags & FUSE_SERVICE_REQUEST_FILE_TRYLOOP)
+		rqflags |= FUSE_SERVICE_OPEN_TRYLOOP;
 
 	cmd = calloc(1, cmdsz);
 	if (!cmd) {
