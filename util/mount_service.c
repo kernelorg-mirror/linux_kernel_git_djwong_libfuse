@@ -30,6 +30,7 @@
 #include "util.h"
 #include "fuse_i.h"
 #include "fuse_service_priv.h"
+#include "fuse_loopdev.h"
 #include "mount_service.h"
 #include "fuser_conf.h"
 
@@ -631,6 +632,39 @@ static int prepare_bdev(struct mount_service *mo,
 	return 0;
 }
 
+static int prepare_loopdev(struct fuse_service_open_command *oc, int *fd)
+{
+	int reg_fd = *fd;
+	int loop_fd = -1;
+	int ret;
+
+	ret = fuse_loopdev_setup(reg_fd, ntohl(oc->open_flags), oc->path, 5,
+				 &loop_fd, NULL);
+	if (ret) {
+		/*
+		 * If the setup function returned EBUSY, there is already a
+		 * loop device backed by this file, so we must return an error.
+		 * For any other type of error we'll leave *fd untouched to
+		 * send the original file we opened to the fuse server.
+		 */
+		if (ret == -EBUSY)
+			return -EBUSY;
+		return 0;
+	}
+	if (loop_fd < 0) {
+		/*
+		 * The loopdev setup function didn't give us a new fd, so we
+		 * return having left the passed-in fd alone.
+		 */
+		return 0;
+	}
+
+	/* Substitute the loop device for the regular file. */
+	close(reg_fd);
+	*fd = loop_fd;
+	return 0;
+}
+
 static int mount_service_handle_open_path(struct mount_service *mo,
 					  mode_t expected_fmt,
 					  struct fuse_service_packet *p)
@@ -656,6 +690,15 @@ static int mount_service_handle_open_path(struct mount_service *mo,
 			fprintf(stderr, "%s: %s: %s\n",
 				mo->msgtag, oc->path, strerror(error));
 		return mount_service_send_file_error(mo, error, oc->path);
+	}
+
+	if (request_flags & FUSE_SERVICE_OPEN_TRYLOOP) {
+		ret = prepare_loopdev(oc, &fd);
+		if (ret < 0) {
+			close(fd);
+			return mount_service_send_file_error(mo, -ret,
+							     oc->path);
+		}
 	}
 
 	if (S_ISBLK(expected_fmt)) {
