@@ -85,7 +85,9 @@ static inline size_t sizeof_fuse_service_requested_file(size_t pathlen)
 }
 
 #define FUSE_SERVICE_OPEN_QUIET		(1U << 0)
-#define FUSE_SERVICE_OPEN_FLAGS		(FUSE_SERVICE_OPEN_QUIET)
+#define FUSE_SERVICE_OPEN_TRYLOOP	(1U << 1)
+#define FUSE_SERVICE_OPEN_FLAGS		(FUSE_SERVICE_OPEN_QUIET | \
+					 FUSE_SERVICE_OPEN_TRYLOOP)
 
 struct fuse_service_open_command {
 	struct fuse_service_packet p;
