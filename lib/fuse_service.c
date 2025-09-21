@@ -152,8 +152,11 @@ int fuse_service_receive_file(struct fuse_service *sf, const char *path,
 	return recv_requested_file(sf->sockfd, path, fdp);
 }
 
+#define FUSE_SERVICE_REQUEST_FILE_FLAGS	(FUSE_SERVICE_REQUEST_FILE_TRYLOOP)
+
 int fuse_service_request_file(struct fuse_service *sf, const char *path,
-			      int open_flags, mode_t create_mode)
+			      int open_flags, mode_t create_mode,
+			      unsigned int request_flags)
 {
 	struct iovec iov = {
 		.iov_len = sizeof_fuse_service_open_command(strlen(path)),
@@ -164,7 +167,18 @@ int fuse_service_request_file(struct fuse_service *sf, const char *path,
 	};
 	struct fuse_service_open_command *cmd;
 	ssize_t size;
+	unsigned int rqflags = 0;
 	int ret;
+
+	if (request_flags & ~FUSE_SERVICE_REQUEST_FILE_FLAGS) {
+		fprintf(stderr,
+ "fuse: invalid fuse service file request flags 0x%x\n", request_flags);
+		errno = EINVAL;
+		return -1;
+	}
+
+	if (request_flags & FUSE_SERVICE_REQUEST_FILE_TRYLOOP)
+		rqflags |= FUSE_SERVICE_OPEN_TRYLOOP;
 
 	cmd = calloc(1, iov.iov_len);
 	if (!cmd) {
@@ -174,6 +188,7 @@ int fuse_service_request_file(struct fuse_service *sf, const char *path,
 	cmd->p.magic = htonl(FUSE_SERVICE_OPEN_CMD);
 	cmd->open_flags = htonl(open_flags);
 	cmd->create_mode = htonl(create_mode);
+	cmd->request_flags = htonl(rqflags);
 	strcpy(cmd->path, path);
 	iov.iov_base = cmd;
 

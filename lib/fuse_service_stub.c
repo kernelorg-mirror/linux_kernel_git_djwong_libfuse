@@ -29,7 +29,8 @@ int fuse_service_receive_file(struct fuse_service *sf, const char *path,
 }
 
 int fuse_service_request_file(struct fuse_service *sf, const char *path,
-			      int open_flags, mode_t create_mode)
+			      int open_flags, mode_t create_mode,
+			      unsigned int request_flags)
 {
 	errno = EOPNOTSUPP;
 	return -1;

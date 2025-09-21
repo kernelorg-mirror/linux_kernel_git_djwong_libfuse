@@ -25,15 +25,20 @@
 #include <limits.h>
 #include <sys/stat.h>
 #include <arpa/inet.h>
+#ifdef HAVE_STRUCT_LOOP_CONFIG_INFO
+# include <linux/loop.h>
+#endif
 
 #include "mount_util.h"
 #include "util.h"
 #include "fuse_i.h"
 #include "fuse_service_priv.h"
+#include "fuse_loopdev.h"
 #include "mount_service.h"
 
 #define FUSE_KERN_DEVICE_ENV	"FUSE_KERN_DEVICE"
 #define FUSE_DEV		"/dev/fuse"
+#define LOOPCTL			"/dev/loop-control"
 
 struct mount_service {
 	/* alleged fuse subtype based on -t cli argument */
@@ -522,8 +527,12 @@ static int mount_service_handle_open_cmd(struct mount_service *mo,
 {
 	struct fuse_service_open_command *oc =
 			container_of(p, struct fuse_service_open_command, p);
+	uint32_t request_flags = ntohl(oc->request_flags);
 	int ret;
 	int fd;
+
+	if (request_flags & ~FUSE_SERVICE_OPEN_FLAGS)
+		return mount_service_send_file_error(mo, EINVAL, oc->path);
 
 	fd = open(oc->path, ntohl(oc->open_flags), ntohl(oc->create_mode));
 	if (fd < 0) {
@@ -531,6 +540,19 @@ static int mount_service_handle_open_cmd(struct mount_service *mo,
 
 		perror(oc->path);
 		return mount_service_send_file_error(mo, error, oc->path);
+	}
+
+	if (request_flags & FUSE_SERVICE_OPEN_TRYLOOP) {
+		int loop_fd = -1;
+
+		ret = fuse_loopdev_setup(fd, ntohl(oc->open_flags), oc->path,
+					 5, &loop_fd, NULL);
+		if (!ret && loop_fd >= 0) {
+			ret = mount_service_send_file(mo, oc->path, loop_fd);
+			close(loop_fd);
+			close(fd);
+			return ret;
+		}
 	}
 
 	ret = mount_service_send_file(mo, oc->path, fd);
