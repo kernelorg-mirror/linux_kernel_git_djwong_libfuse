@@ -169,7 +169,7 @@ int fuse_service_receive_file(struct fuse_service *sf, const char *path,
 	return recv_requested_file(sf->sockfd, path, fdp);
 }
 
-#define FUSE_SERVICE_REQUEST_FILE_FLAGS	(0)
+#define FUSE_SERVICE_REQUEST_FILE_FLAGS	(FUSE_SERVICE_REQUEST_FILE_TRYLOOP)
 
 static int fuse_service_request_path(struct fuse_service *sf, const char *path,
 				     mode_t expected_fmt, int open_flags,
@@ -194,6 +194,9 @@ static int fuse_service_request_path(struct fuse_service *sf, const char *path,
 			 request_flags);
 		return -EINVAL;
 	}
+
+	if (request_flags & FUSE_SERVICE_REQUEST_FILE_TRYLOOP)
+		rqflags |= FUSE_SERVICE_OPEN_TRYLOOP;
 
 	cmd = calloc(1, iov.iov_len);
 	if (!cmd) {
