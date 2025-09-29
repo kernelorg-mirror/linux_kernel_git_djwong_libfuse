@@ -5,4 +5,8 @@ if private_cfg.get('HAVE_SERVICEMOUNT', false)
   libfuse_headers += [ 'fuse_service.h' ]
 endif
 
+if private_cfg.get('FUSE_LOOPDEV_ENABLED')
+  libfuse_headers += [ 'fuse_loopdev.h' ]
+endif
+
 install_headers(libfuse_headers, subdir: 'fuse3')
