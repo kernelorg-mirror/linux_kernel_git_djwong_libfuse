@@ -247,6 +247,7 @@ FUSE_3.99 {
 		fuse_reply_iomap_config;
 		fuse_lowlevel_iomap_device_invalidate;
 		fuse_fs_iomap_device_invalidate;
+		fuse_loopdev_setup;
 } FUSE_3.19;
 
 # Local Variables:
