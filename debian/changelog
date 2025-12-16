@@ -1,3 +1,13 @@
+fuse3 (3.99.0-rc0~WIP-2026-03-03-1djwong1) trixie-experimental; urgency=medium
+
+  * Update to libfuse3 as of 2026-03-03 (3.18.1+).
+  * Add iomap code.
+  * Add fuse-as-a-service support.
+  * Add BPF support for iomap.
+  * Add example fuse servers.
+
+ -- Darrick J. Wong <djwong@djwong.org>  Tue, 3  Mar 2026 14:07:00 -0800
+
 fuse3 (3.17.4-1) unstable; urgency=medium
 
   * New upstream release.

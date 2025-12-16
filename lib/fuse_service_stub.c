@@ -82,6 +82,13 @@ int fuse_service_configure_iomap(struct fuse_service *sf, bool mandatory,
 	return -1;
 }
 
+int fuse_service_configure_iomap(struct fuse_service *sf, bool mandatory,
+				 int *error)
+{
+	errno = EOPNOTSUPP;
+	return -1;
+}
+
 int fuse_service_session_mount(struct fuse_service *sf, struct fuse_session *se,
 			       struct fuse_cmdline_opts *opts)
 {
