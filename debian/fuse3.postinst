@@ -29,6 +29,12 @@ case "${1}" in
 			chmod 4755 /usr/bin/fusermount3
 		fi
 
+		if ! dpkg-statoverride --list /bin/fuservicemount3 > /dev/null 2>&1 &&
+			! dpkg-statoverride --list /usr/bin/fuservicemount3 > /dev/null 2>&1
+		then
+			chmod 4755 /usr/bin/fuservicemount3
+		fi
+
 		modprobe fuse > /dev/null 2>&1 || true
 
 		if [ -x "`which update-initramfs 2>/dev/null`" ]
