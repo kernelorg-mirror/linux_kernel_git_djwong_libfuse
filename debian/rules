@@ -38,6 +38,7 @@ override_dh_fixperms-arch:
 	dh_fixperms --arch
 ifeq ($(DEB_HOST_ARCH),linux)
 	chmod 0755 debian/fuse3/bin/fusermount3
+	chmod 0755 debian/fuse3/sbin/fuservicemount3
 endif
 
 execute_after_dh_install:
