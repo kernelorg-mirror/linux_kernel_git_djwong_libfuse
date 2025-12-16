@@ -1,4 +1,4 @@
 example/*.c
 example/*.h
-
-debian/examples/*
+example/*.service
+obj*/example/*.socket
