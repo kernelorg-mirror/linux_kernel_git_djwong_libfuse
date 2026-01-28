@@ -2964,7 +2964,7 @@ static int fuse_fs_iomap_ioend(struct fuse_fs *fs, const char *path,
 }
 
 static int fuse_fs_iomap_config(struct fuse_fs *fs, uint64_t flags,
-				uint64_t maxbytes,
+				uint64_t maxbytes, uint32_t cache_maxbytes,
 				struct fuse_iomap_config *cfg)
 {
 	fuse_get_context()->private_data = fs->user_data;
@@ -2973,11 +2973,12 @@ static int fuse_fs_iomap_config(struct fuse_fs *fs, uint64_t flags,
 
 	if (fs->debug) {
 		fuse_log(FUSE_LOG_DEBUG,
-			 "iomap_config flags 0x%llx maxbytes %lld\n",
-			 (unsigned long long)flags, (long long)maxbytes);
+			 "iomap_config flags 0x%llx maxbytes %lld cache_maxbytes %u\n",
+			 (unsigned long long)flags, (long long)maxbytes,
+			 cache_maxbytes);
 	}
 
-	return fs->op.iomap_config(flags, maxbytes, cfg);
+	return fs->op.iomap_config(flags, maxbytes, cache_maxbytes, cfg);
 }
 
 static int fuse_fs_freezefs(struct fuse_fs *fs, const char *path,
@@ -4931,7 +4932,8 @@ static void fuse_lib_iomap_config(fuse_req_t req, uint64_t flags,
 	int err;
 
 	fuse_prepare_interrupt(f, req, &d);
-	err = fuse_fs_iomap_config(f->fs, flags, maxbytes, &cfg);
+	err = fuse_fs_iomap_config(f->fs, flags, maxbytes, cache_maxbytes,
+				   &cfg);
 	fuse_finish_interrupt(f, req, &d);
 	if (err) {
 		reply_err(req, err);
