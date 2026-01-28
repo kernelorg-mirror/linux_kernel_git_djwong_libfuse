@@ -2974,8 +2974,9 @@ static int fuse_fs_iomap_config(struct fuse_fs *fs,
 
 	if (fs->debug) {
 		fuse_log(FUSE_LOG_DEBUG,
-			 "iomap_config flags 0x%llx maxbytes %lld\n",
-			 (unsigned long long)p->flags, (long long)p->maxbytes);
+			 "iomap_config flags 0x%llx maxbytes %lld cache_maxbytes %u\n",
+			 (unsigned long long)p->flags, (long long)p->maxbytes,
+			 p->cache_maxbytes);
 	}
 
 	return fs->op.iomap_config(p, psize, cfg);
