@@ -1436,9 +1436,10 @@ struct fuse_lowlevel_ops {
 	 * @param req request handle
 	 * @param flags FUSE_IOMAP_CONFIG_* flags that can be passed back
 	 * @param maxbytes maximum supported file size
+	 * @param cache_maxbytes maximum allowed iomap cache size
 	 */
 	void (*iomap_config) (fuse_req_t req, uint64_t flags,
-			      uint64_t maxbytes);
+			      uint64_t maxbytes, uint32_t cache_maxbytes);
 
 	/**
 	 * Freeze the filesystem
