@@ -4923,7 +4923,7 @@ static void fuse_lib_iomap_ioend(fuse_req_t req, fuse_ino_t nodeid,
 }
 
 static void fuse_lib_iomap_config(fuse_req_t req, uint64_t flags,
-				  uint64_t maxbytes)
+				  uint64_t maxbytes, uint32_t cache_maxbytes)
 {
 	struct fuse_iomap_config cfg = { };
 	struct fuse *f = req_fuse_prepare(req);
