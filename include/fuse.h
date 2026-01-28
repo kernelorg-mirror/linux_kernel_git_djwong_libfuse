@@ -924,6 +924,7 @@ struct fuse_operations {
 	 * files.
 	 */
 	int (*iomap_config) (uint64_t supported_flags, off_t maxbytes,
+			     uint32_t cache_maxbytes,
 			     struct fuse_iomap_config *cfg);
 
 	/**
