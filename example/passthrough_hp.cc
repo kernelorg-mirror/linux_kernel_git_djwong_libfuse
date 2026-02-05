@@ -82,6 +82,13 @@
 
 #include "passthrough_helpers.h"
 
+#ifdef HAVE_IOMAP_BPF
+#include <bpf/libbpf.h>
+#include <bpf/bpf.h>
+#include <fuse_iomap_bpf.h>
+#include "fake_iomap.skel.h"
+#endif
+
 using namespace std;
 
 #define SFS_DEFAULT_THREADS "-1" // take libfuse value as default
@@ -1576,6 +1583,11 @@ static void maximize_fd_limit()
 		warn("WARNING: setrlimit() failed with");
 }
 
+#ifdef HAVE_IOMAP_BPF
+DEFINE_FUSE_IOMAP_BPF_MODULE(fake_iomap_bpf, fake_iomap_bpf_ops);
+DEFINE_FUSE_IOMAP_BPF_CONTROL(fake_iomap_bpf, ctl);
+#endif
+
 int main(int argc, char *argv[])
 {
 	struct fuse_loop_config *loop_config = NULL;
@@ -1652,6 +1664,12 @@ int main(int argc, char *argv[])
 	if (teardown_watchog == NULL)
 		goto err_out3;
 
+#ifdef HAVE_IOMAP_BPF
+	ret = fake_iomap_bpf_ctl_setup(&ctl, se);
+	if (ret)
+		fprintf(stderr, "setting up iomap bpf failed, err=%d\n", ret);
+#endif
+
 	if (options.count("single"))
 		ret = fuse_session_loop(se);
 	else
@@ -1672,6 +1690,10 @@ err_out1:
 		fuse_log_close_syslog();
 
 	fuse_session_stop_teardown_watchdog(teardown_watchog);
+
+#ifdef HAVE_IOMAP_BPF
+	fake_iomap_bpf_ctl_cleanup(&ctl);
+#endif
 
 	return ret ? 1 : 0;
 }

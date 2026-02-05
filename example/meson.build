@@ -32,8 +32,48 @@ foreach ex : threaded_examples
 endforeach
 
 if platform != 'dragonfly' and add_languages('cpp', required : false)
-    executable('passthrough_hp', 'passthrough_hp.cc',
-               dependencies: [ thread_dep, libfuse_dep ],
+    hp_sources = ['passthrough_hp.cc']
+    hp_deps = [ thread_dep, libfuse_dep ]
+
+    if private_cfg.get('HAVE_IOMAP_BPF', false)
+        bpf_source_file = files('fake_iomap.bpf.c')
+        bpf_object_file = 'fake_iomap.bpf.o'
+        bpf_header_file = 'fake_iomap.skel.h'
+
+        # compile .bpf.c file to .bpf.o file
+        bpf_compile_target = custom_target(
+            'compile-bpf-object',
+            output: bpf_object_file,
+            input: bpf_source_file,
+            command: [
+                clang, '--target=bpf', '-Wall', '-O2', '-g',
+                '-I', private_cfg.get('VMLINUX_H_DIR'),
+                '-I', '../include/',
+                '-I', '/usr/include/',
+                '-c', '@INPUT@',
+                '-o', '@OUTPUT@',
+            ],
+            depend_files: ['../include/fuse_iomap_bpf.h']
+        )
+
+        # generate _skel.h file for use by C programs
+        bpf_skeleton_header = custom_target(
+            'generate-bpf-skeleton',
+            output: bpf_header_file,
+            capture: true, # these two lines of oddness are what passes for "> $@" now
+            input: bpf_compile_target, # bpftool gen produces a .h from a .o file?!
+            command: [
+                bpftool, 'gen', 'skeleton', '@INPUT@',
+            ],
+            depends: [bpf_compile_target]
+        )
+
+        hp_sources += [ bpf_skeleton_header ]
+        hp_deps += [ libbpf_dep ]
+    endif
+
+    executable('passthrough_hp', hp_sources,
+               dependencies: hp_deps,
                install: false)
     executable('memfs_ll', 'memfs_ll.cc',
                dependencies: [ thread_dep, libfuse_dep ],
