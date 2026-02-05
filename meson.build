@@ -227,6 +227,24 @@ if private_cfg.get('HAVE_SCM_RIGHTS', false) and private_cfg.get('HAVE_SYSTEMD',
   private_cfg.set('HAVE_SERVICEMOUNT', true)
 endif
 
+# Check for libbpf with BPF_PROG support
+libbpf_dep = dependency('libbpf', required: false)
+bpftool = find_program('bpftool', required: false)
+clang = find_program('clang', required: false)
+
+if get_option('enable-iomap-bpf') and libbpf_dep.found() and bpftool.found() and clang.found()
+    works = run_command('./util/detect-bpf.sh', clang, bpftool,
+                        get_option('bpf-vmlinux-h'), check: false)
+    if works.returncode() == 0
+        vmlinux_h_dir = works.stdout().strip()
+        private_cfg.set('HAVE_IOMAP_BPF', true)
+        private_cfg.set('VMLINUX_H_DIR', vmlinux_h_dir)
+        message('clang and bpftool can compile BPF programs')
+    else
+        message('clang and bpftool CANNOT compile BPF programs')
+    endif
+endif
+
 #
 # Compiler configuration
 #

@@ -33,3 +33,9 @@ option('service-socket-dir', type : 'string', value : '',
 
 option('systemdsystemunitdir', type : 'string', value : '',
        description: 'Where to install systemd unit files (if empty, query pkg-config(1))')
+
+option('enable-iomap-bpf', type: 'boolean', value: true,
+       description: 'Enable fuse-iomap BPF support')
+
+option('bpf-vmlinux-h', type : 'string', value : '',
+       description: 'Where to find the vmlinux.h needed for BPF compilation')

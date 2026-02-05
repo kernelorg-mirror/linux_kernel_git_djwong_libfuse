@@ -9,4 +9,8 @@ if private_cfg.get('HAVE_SERVICEMOUNT', false)
   libfuse_headers += [ 'fuse_service.h' ]
 endif
 
+if private_cfg.get('HAVE_IOMAP_BPF', false)
+  libfuse_headers += [ 'fuse_iomap_bpf.h' ]
+endif
+
 install_headers(libfuse_headers, subdir: 'fuse3')
