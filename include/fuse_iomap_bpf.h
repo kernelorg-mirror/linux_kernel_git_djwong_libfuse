@@ -164,12 +164,15 @@ enum fuse_iomap_bpf_ret {
 	FIB_HANDLED = 1,
 };
 
+/* opaque structure for calling bpf kfuncs */
+struct fuse_bpf_inode { };
+
 struct fuse_iomap_bpf_ops {
 	/**
 	 * @iomap_begin: override iomap_begin.  See FUSE_IOMAP_BEGIN for
 	 * details.
 	 */
-	enum fuse_iomap_bpf_ret (*iomap_begin)(struct fuse_inode *fi,
+	enum fuse_iomap_bpf_ret (*iomap_begin)(struct fuse_bpf_inode *fbi,
 			uint64_t pos, uint64_t count, uint32_t opflags,
 			struct fuse_iomap_begin_out *outarg);
 
@@ -177,7 +180,7 @@ struct fuse_iomap_bpf_ops {
 	 * @iomap_end: override iomap_end.  See FUSE_IOMAP_END for
 	 * details.
 	 */
-	enum fuse_iomap_bpf_ret (*iomap_end)(struct fuse_inode *fi,
+	enum fuse_iomap_bpf_ret (*iomap_end)(struct fuse_bpf_inode *fbi,
 			uint64_t pos, uint64_t count, int64_t written,
 			uint32_t opflags);
 
@@ -185,7 +188,7 @@ struct fuse_iomap_bpf_ops {
 	 * @iomap_ioend: override iomap_ioend.  See FUSE_IOMAP_IOEND for
 	 * details.
 	 */
-	enum fuse_iomap_bpf_ret (*iomap_ioend)(struct fuse_inode *fi,
+	enum fuse_iomap_bpf_ret (*iomap_ioend)(struct fuse_bpf_inode *fbi,
 			uint64_t pos, int64_t written, uint32_t ioendflags,
 			int error, uint32_t dev, uint64_t new_addr,
 			struct fuse_iomap_ioend_out *outarg);
@@ -213,19 +216,19 @@ struct fuse_iomap_bpf_ops {
 /* Macros to handle creating iomap_ops override functions */
 #define FUSE_IOMAP_BEGIN_BPF_FUNC(name) \
 SEC("struct_ops.s/iomap_begin") \
-enum fuse_iomap_bpf_ret BPF_PROG(name, struct struct fuse_inode *fi, \
+enum fuse_iomap_bpf_ret BPF_PROG(name, struct fuse_bpf_inode *fbi, \
 		uint64_t pos, uint64_t count, uint32_t opflags, \
 		struct fuse_iomap_begin_out *outarg)
 
 #define FUSE_IOMAP_END_BPF_FUNC(name) \
 SEC("struct_ops.s/iomap_end") \
-enum fuse_iomap_bpf_ret BPF_PROG(name, struct struct fuse_inode *fi, \
+enum fuse_iomap_bpf_ret BPF_PROG(name, struct fuse_bpf_inode *fbi, \
 		uint64_t pos, uint64_t count, int64_t written, \
 		uint32_t opflags)
 
 #define FUSE_IOMAP_IOEND_BPF_FUNC(name) \
 SEC("struct_ops.s/iomap_ioend") \
-enum fuse_iomap_bpf_ret BPF_PROG(name, struct struct fuse_inode *fi, \
+enum fuse_iomap_bpf_ret BPF_PROG(name, struct fuse_bpf_inode *fbi, \
 		uint64_t pos, int64_t written, uint32_t ioendflags, int error, \
 		uint32_t dev, uint64_t new_addr, \
 		struct fuse_iomap_ioend_out *outarg)
@@ -247,11 +250,15 @@ struct fuse_iomap_bpf_ops ops_name = { \
 }
 
 /* kfuncs; these require __weak __ksym to link correctly! */
-int fuse_bpf_iomap_inval_mappings(struct struct fuse_inode *fi,
+int fuse_bpf_iomap_inval_mappings(struct fuse_bpf_inode *fbi,
 		const struct fuse_range *read, const struct fuse_range *write)
 		__weak __ksym;
-int fuse_bpf_iomap_upsert_mappings(struct struct fuse_inode *fi,
+int fuse_bpf_iomap_upsert_mappings(struct fuse_bpf_inode *fbi,
 		const struct fuse_iomap_io *read,
 		const struct fuse_iomap_io *write) __weak __ksym;
+
+uint64_t fuse_bpf_inode_nodeid(const struct fuse_bpf_inode *fbi) __weak __ksym;
+uint64_t fuse_bpf_inode_orig_ino(const struct fuse_bpf_inode *fbi)
+	__weak __ksym;
 
 #endif /* FUSE_IOMAP_BPF_H_ */
