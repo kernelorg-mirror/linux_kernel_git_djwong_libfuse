@@ -14,6 +14,7 @@ struct single_file {
 	int allow_dio;
 	int sync;
 
+	int awu_min, awu_max;
 	unsigned int blocksize;
 
 	struct timespec atime;
@@ -42,6 +43,8 @@ void single_file_statfs(fuse_req_t req, fuse_ino_t ino);
 
 void single_file_statx(fuse_req_t req, fuse_ino_t ino, int flags, int mask,
 		       struct fuse_file_info *fi);
+
+void single_file_configure_atomic_write(void);
 
 void single_file_getattr(fuse_req_t req, fuse_ino_t ino, struct fuse_file_info *fi);
 void single_file_setattr(fuse_req_t req, fuse_ino_t ino, struct stat *attr,
