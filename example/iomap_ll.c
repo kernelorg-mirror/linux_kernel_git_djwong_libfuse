@@ -83,6 +83,7 @@ struct iomap_ll {
 	int allow_dio;
 	int sync;
 	int track_state;
+	int iomap_cache;
 
 	int awu_min, awu_max;
 	int dev_index;
@@ -101,6 +102,7 @@ static struct iomap_ll ll = {
 	.mode = S_IFREG | 0444,
 	.lock = PTHREAD_MUTEX_INITIALIZER,
 	.track_state = STATE_UNTRACKED,
+	.iomap_cache = 1,
 };
 static const char *iomap_name = "bdev";
 
@@ -740,6 +742,22 @@ static void iomap_ll_iomap_begin(fuse_req_t req, fuse_ino_t ino,
 		goto out_unlock;
 	}
 
+	/*
+	 * For real IO operations, cache the mapping in the kernel so that we
+	 * can reuse them for subsequent IO to the same regions.  Don't let
+	 * FIEMAP thrash the cache.
+	 */
+	if (!(opflags & FUSE_IOMAP_OP_REPORT) && ll.iomap_cache) {
+		ret = fuse_lowlevel_iomap_upsert_mappings(ll.se, ino, ino,
+							  &read, NULL);
+		if (ret) {
+			ret = -ret;
+			goto out_unlock;
+		}
+
+		fuse_file_iomap_retry_cache(&read);
+	}
+
 out_unlock:
 	pthread_mutex_unlock(&ll.lock);
 out_reply:
@@ -944,6 +962,8 @@ static struct fuse_opt iomap_ll_opts[] = {
 	IOMAP_LL_OPT("nodio",		allow_dio,		0),
 	IOMAP_LL_OPT("sync",		sync,			1),
 	IOMAP_LL_OPT("nosync",		sync,			0),
+	IOMAP_LL_OPT("iomap_cache",	iomap_cache,		1),
+	IOMAP_LL_OPT("noiomap_cache",	iomap_cache,		0),
 	FUSE_OPT_KEY("size=%s",		IOMAP_LL_SIZE),
 	FUSE_OPT_KEY("blocksize=%s",	IOMAP_LL_BLOCKSIZE),
 	FUSE_OPT_KEY("init_state=%s",	IOMAP_LL_INITSTATE),
