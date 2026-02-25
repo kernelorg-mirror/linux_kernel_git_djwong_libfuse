@@ -84,6 +84,7 @@ struct iomap_ll {
 	int sync;
 	int track_state;
 
+	int awu_min, awu_max;
 	int dev_index;
 	unsigned int blocksize;
 
@@ -207,6 +208,8 @@ static int iomap_stat(fuse_ino_t ino, struct iomap_ll_stat *llstat)
 		llstat->iflags |= FUSE_IFLAG_SYNC;
 	if (ll.ro)
 		llstat->iflags |= FUSE_IFLAG_IMMUTABLE;
+	if (ll.awu_min > 0 && ll.awu_max > 0)
+		llstat->iflags |= FUSE_IFLAG_ATOMIC;
 
 	return 0;
 }
@@ -258,6 +261,15 @@ static int iomap_statx(fuse_ino_t ino, int statx_mask, struct statx *stx)
 		stx->stx_atime.tv_nsec = ll.atime.tv_nsec;
 		stx->stx_mtime.tv_sec = ll.mtime.tv_sec;
 		stx->stx_mtime.tv_nsec = ll.mtime.tv_nsec;
+
+#ifdef STATX_WRITE_ATOMIC
+		if (ll.awu_min > 0 && ll.awu_max > 0) {
+			stx->stx_mask |= STATX_WRITE_ATOMIC;
+			stx->stx_atomic_write_unit_min = ll.awu_min;
+			stx->stx_atomic_write_unit_max = ll.awu_max;
+			stx->stx_atomic_write_segments_max = 1;
+		}
+#endif
 		break;
 
 	default:
@@ -464,6 +476,31 @@ static void iomap_ll_fsync(fuse_req_t req, fuse_ino_t ino, int datasync,
 	fuse_reply_err(req, ret);
 }
 
+#ifdef STATX_WRITE_ATOMIC
+static void iomap_configure_atomic_write(void)
+{
+	struct statx devx;
+	unsigned int awu_min, awu_max;
+	int ret;
+
+	ret = statx(ll.fd, "", AT_EMPTY_PATH, STATX_WRITE_ATOMIC, &devx);
+	if (ret)
+		return;
+	if (!(devx.stx_mask & STATX_WRITE_ATOMIC))
+		return;
+
+	awu_min = max(ll.blocksize, devx.stx_atomic_write_unit_min);
+	awu_max = min(ll.blocksize, devx.stx_atomic_write_unit_max);
+	if (awu_min > awu_max)
+		return;
+
+	ll.awu_min = awu_min;
+	ll.awu_max = awu_max;
+}
+#else
+# define iomap_configure_atomic_write(...)	((void)0)
+#endif
+
 static int iomap_iomap_config_devices(void)
 {
 	int blocksize = ll.blocksize;
@@ -476,6 +513,8 @@ static int iomap_iomap_config_devices(void)
 		       ll.device, ll.fd, strerror(ret));
 		return ret;
 	}
+
+	iomap_configure_atomic_write();
 
 	ret = ioctl(ll.fd, BLKBSZSET, &blocksize);
 	if (ret) {
@@ -678,6 +717,9 @@ static void iomap_ll_iomap_begin(fuse_req_t req, fuse_ino_t ino,
 		ret = iomap_begin_read(pos, count, opflags, &read);
 	if (ret)
 		goto out_unlock;
+
+	if (opflags & FUSE_IOMAP_OP_ATOMIC)
+		read.flags |= FUSE_IOMAP_F_ATOMIC_BIO;
 
 	if (ll.debug)
 		fprintf(stderr,
