@@ -63,6 +63,7 @@ struct single_file single_file = {
 	.mode = S_IFREG | 0444,
 	.lock = PTHREAD_MUTEX_INITIALIZER,
 	.fixed_size = true,
+	.iomap_cache = true,
 };
 
 static fuse_ino_t single_file_path_to_ino(const char *path)
@@ -728,6 +729,12 @@ int single_file_opt_proc(void *data, const char *arg, int key,
 		return 0;
 	case SINGLE_FILE_NOSYNC:
 		single_file.sync = false;
+		return 0;
+	case SINGLE_FILE_IOMAP_CACHE:
+		single_file.iomap_cache = true;
+		return 0;
+	case SINGLE_FILE_NOIOMAP_CACHE:
+		single_file.iomap_cache = false;
 		return 0;
 	case SINGLE_FILE_BLOCKSIZE:
 		return single_file_set_blocksize(arg + 10);
