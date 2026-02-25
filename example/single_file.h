@@ -22,6 +22,7 @@ struct single_file {
 	bool sync;
 	bool uses_iomap;
 
+	int awu_min, awu_max;
 	unsigned int blocksize;
 
 	struct timespec atime;
@@ -85,6 +86,7 @@ int single_file_configure(const char *device, mode_t expected_fmt,
 			  const struct single_file_ops *fops);
 int single_file_configure_simple(const char *filename,
 				 const struct single_file_ops *fops);
+void single_file_configure_atomic_write(void);
 void single_file_close(void);
 
 /* low-level fuse operation handlers */

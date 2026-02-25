@@ -134,6 +134,8 @@ static int iomap_iomap_config_devices(void)
 		return ret;
 	}
 
+	single_file_configure_atomic_write();
+
 	ret = ioctl(single_file.backing_fd, BLKBSZSET, &blocksize);
 	if (ret) {
 		printf("%s: cannot set block size %d: %s\n",
@@ -336,6 +338,9 @@ static void iomap_ll_iomap_begin(fuse_req_t req, fuse_ino_t ino,
 		ret = -got;
 		goto out_unlock;
 	}
+
+	if (opflags & FUSE_IOMAP_OP_ATOMIC)
+		read.flags |= FUSE_IOMAP_F_ATOMIC_BIO;
 
 	if (ll.debug)
 		fprintf(stderr,
