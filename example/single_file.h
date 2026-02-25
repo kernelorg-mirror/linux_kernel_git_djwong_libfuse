@@ -55,6 +55,7 @@ struct single_file {
 	bool require_bdev;
 	bool uses_iomap;
 	bool fixed_size;
+	bool iomap_cache;
 
 	int awu_min, awu_max;
 	unsigned int blocksize;
@@ -99,6 +100,8 @@ enum single_file_opt_keys {
 	SINGLE_FILE_NOSYNC,
 	SINGLE_FILE_SIZE,
 	SINGLE_FILE_BLOCKSIZE,
+	SINGLE_FILE_IOMAP_CACHE,
+	SINGLE_FILE_NOIOMAP_CACHE,
 
 	SINGLE_FILE_NR_KEYS,
 };
@@ -112,7 +115,9 @@ enum single_file_opt_keys {
 	FUSE_OPT_KEY("sync",		SINGLE_FILE_SYNC), \
 	FUSE_OPT_KEY("nosync",		SINGLE_FILE_NOSYNC), \
 	FUSE_OPT_KEY("size=%s",		SINGLE_FILE_SIZE), \
-	FUSE_OPT_KEY("blocksize=%s",	SINGLE_FILE_BLOCKSIZE)
+	FUSE_OPT_KEY("blocksize=%s",	SINGLE_FILE_BLOCKSIZE), \
+	FUSE_OPT_KEY("iomap_cache",	SINGLE_FILE_IOMAP_CACHE), \
+	FUSE_OPT_KEY("noiomap_cache",	SINGLE_FILE_NOIOMAP_CACHE)
 
 int single_file_opt_proc(void *data, const char *arg, int key,
 			 struct fuse_args *outargs);
