@@ -55,6 +55,7 @@ struct single_file {
 	bool require_bdev;
 	bool uses_iomap;
 
+	int awu_min, awu_max;
 	unsigned int blocksize;
 
 	struct timespec atime;
@@ -128,6 +129,7 @@ int single_file_configure(const char *device, mode_t expected_fmt,
 			  const struct single_file_ops *fops);
 int single_file_configure_simple(const char *filename,
 				 const struct single_file_ops *fops);
+void single_file_configure_atomic_write(void);
 void single_file_close(void);
 
 ssize_t single_file_pwrite(const char *buf, size_t count, off_t pos);

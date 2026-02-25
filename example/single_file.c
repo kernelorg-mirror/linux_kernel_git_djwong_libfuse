@@ -30,6 +30,7 @@
 #define USE_SINGLE_FILE_HL_API
 #include "single_file.h"
 
+#define max(x, y) ((x) > (y) ? (x) : (y))
 #define min(x, y) ((x) < (y) ? (x) : (y))
 
 #if __has_attribute(__fallthrough__)
@@ -219,6 +220,8 @@ static bool sf_stat(fuse_ino_t ino, struct single_file_stat *llstat)
 			llstat->iflags |= FUSE_IFLAG_SYNC;
 		if (single_file.ro)
 			llstat->iflags |= FUSE_IFLAG_IMMUTABLE;
+		if (single_file.awu_min > 0 && single_file.awu_max > 0)
+			llstat->iflags |= FUSE_IFLAG_ATOMIC;
 	}
 
 	return true;
@@ -284,6 +287,15 @@ static bool sf_statx(fuse_ino_t ino, int statx_mask, struct statx *stx)
 		stx->stx_ctime.tv_nsec = single_file.ctime.tv_nsec;
 		stx->stx_btime.tv_sec = startup_time.tv_sec;
 		stx->stx_btime.tv_nsec = startup_time.tv_nsec;
+
+#ifdef STATX_WRITE_ATOMIC
+		if (single_file.awu_min > 0 && single_file.awu_max > 0) {
+			stx->stx_mask |= STATX_WRITE_ATOMIC;
+			stx->stx_atomic_write_unit_min = single_file.awu_min;
+			stx->stx_atomic_write_unit_max = single_file.awu_max;
+			stx->stx_atomic_write_segments_max = 1;
+		}
+#endif
 	} else {
 		return false;
 	}
@@ -1072,6 +1084,34 @@ int single_file_configure_simple(const char *filename,
 	single_file_ops = fops;
 	return 0;
 }
+
+#ifdef STATX_WRITE_ATOMIC
+void single_file_configure_atomic_write(void)
+{
+	struct statx devx;
+	unsigned int awu_min, awu_max;
+	int ret;
+
+	ret = statx(single_file.backing_fd, "", AT_EMPTY_PATH, STATX_WRITE_ATOMIC, &devx);
+	if (ret)
+		return;
+	if (!(devx.stx_mask & STATX_WRITE_ATOMIC))
+		return;
+
+	awu_min = max(single_file.blocksize, devx.stx_atomic_write_unit_min);
+	awu_max = min(single_file.blocksize, devx.stx_atomic_write_unit_max);
+	if (awu_min > awu_max)
+		return;
+
+	single_file.awu_min = awu_min;
+	single_file.awu_max = awu_max;
+}
+#else
+void single_file_configure_atomic_write(void)
+{
+	single_file.awu_min = single_file.awu_max = 0;
+}
+#endif
 
 void single_file_close(void)
 {
