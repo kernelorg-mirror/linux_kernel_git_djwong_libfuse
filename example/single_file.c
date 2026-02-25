@@ -39,6 +39,8 @@ struct single_file_stat {
 const char *single_file_name = "single_file";
 fuse_ino_t single_parent_ino = SINGLE_PARENT_INO_DEFAULT;
 fuse_ino_t single_file_ino = SINGLE_FILE_INO_DEFAULT;
+uint64_t (*single_file_calc_st_blocks)(void);
+uint64_t (*single_file_calc_bfree)(void);
 
 struct single_file single_file = {
 	.backing_fd = -1,
@@ -109,7 +111,10 @@ static int sf_stat(fuse_ino_t ino, struct single_file_stat *llstat)
 		stbuf->st_nlink = 1;
 		stbuf->st_size = single_file.isize;
 		stbuf->st_blksize = single_file.blocksize;
-		stbuf->st_blocks = howmany(single_file.isize, 512);
+		if (single_file_calc_st_blocks)
+			stbuf->st_blocks = single_file_calc_st_blocks();
+		else
+			stbuf->st_blocks = howmany(single_file.isize, 512);
 		stbuf->st_atim = single_file.atime;
 		stbuf->st_mtim = single_file.mtime;
 	} else {
@@ -171,7 +176,10 @@ static int sf_statx(fuse_ino_t ino, int statx_mask, struct statx *stx)
 		stx->stx_nlink = 1;
 		stx->stx_size = single_file.isize;
 		stx->stx_blksize = single_file.blocksize;
-		stx->stx_blocks = howmany(single_file.isize, 512);
+		if (single_file_calc_st_blocks)
+			stx->stx_blocks = single_file_calc_st_blocks();
+		else
+			stx->stx_blocks = howmany(single_file.isize, 512);
 		stx->stx_atime.tv_sec = single_file.atime.tv_sec;
 		stx->stx_atime.tv_nsec = single_file.atime.tv_nsec;
 		stx->stx_mtime.tv_sec = single_file.mtime.tv_sec;
@@ -222,8 +230,11 @@ void single_file_statfs(fuse_req_t req, fuse_ino_t ino)
 	buf.f_frsize = 0;
 
 	buf.f_blocks = single_file.blocks;
-	buf.f_bfree = 0;
-	buf.f_bavail = 0;
+	if (single_file_calc_bfree)
+		buf.f_bfree = single_file_calc_bfree();
+	else
+		buf.f_bfree = 0;
+	buf.f_bavail = buf.f_bfree;
 	buf.f_files = 1;
 	buf.f_ffree = 0;
 	buf.f_favail = 0;
