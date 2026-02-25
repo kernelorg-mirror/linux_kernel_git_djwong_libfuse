@@ -65,6 +65,11 @@ struct single_file {
 
 extern struct single_file single_file;
 
+struct single_file_ops {
+	uint64_t (*calc_st_blocks)(void);
+	uint64_t (*calc_bfree)(void);
+};
+
 static inline uint64_t b_to_fsbt(uint64_t off)
 {
 	return off / single_file.blocksize;
@@ -118,8 +123,10 @@ void single_file_check_read(off_t pos, size_t *count);
 int single_file_check_write(off_t pos, size_t *count);
 
 int single_file_configure(const char *device, mode_t expected_fmt,
-			  const char *filename);
-int single_file_configure_simple(const char *filename);
+			  const char *filename,
+			  const struct single_file_ops *fops);
+int single_file_configure_simple(const char *filename,
+				 const struct single_file_ops *fops);
 void single_file_close(void);
 
 ssize_t single_file_pwrite(const char *buf, size_t count, off_t pos);
