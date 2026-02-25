@@ -148,7 +148,7 @@ int main(int argc, char *argv[])
 		goto err_out1;
 	}
 
-	ret = single_file_configure_simple("hello");
+	ret = single_file_configure_simple("hello", NULL);
 	if (ret)
 		goto err_out1;
 

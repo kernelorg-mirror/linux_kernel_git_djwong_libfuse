@@ -64,6 +64,11 @@ struct single_file {
 
 extern struct single_file single_file;
 
+struct single_file_ops {
+	uint64_t (*calc_st_blocks)(void);
+	uint64_t (*calc_bfree)(void);
+};
+
 static inline uint64_t b_to_fsbt(uint64_t off)
 {
 	return off / single_file.blocksize;
@@ -112,8 +117,10 @@ int single_file_service_open(struct fuse_service *sf, const char *path);
 int single_file_open(const char *path);
 
 int single_file_configure(const char *device, mode_t expected_fmt,
-			  const char *filename);
-int single_file_configure_simple(const char *filename);
+			  const char *filename,
+			  const struct single_file_ops *fops);
+int single_file_configure_simple(const char *filename,
+				 const struct single_file_ops *fops);
 void single_file_close(void);
 
 /* low-level fuse operation handlers */
