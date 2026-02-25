@@ -47,6 +47,8 @@ struct single_file_stat {
 static const char *single_file_name = "single_file";
 static bool single_file_name_set;
 
+static const struct single_file_ops *single_file_ops;
+
 struct single_file single_file = {
 	.backing_fd = -1,
 	.allow_dio = true,
@@ -164,7 +166,10 @@ static bool sf_stat(fuse_ino_t ino, struct single_file_stat *llstat)
 		stbuf->st_nlink = 1;
 		stbuf->st_size = single_file.isize;
 		stbuf->st_blksize = single_file.blocksize;
-		stbuf->st_blocks = howmany(single_file.isize, 512);
+		if (single_file_ops && single_file_ops->calc_st_blocks)
+			stbuf->st_blocks = single_file_ops->calc_st_blocks();
+		else
+			stbuf->st_blocks = howmany(single_file.isize, 512);
 		stbuf->st_atim = single_file.atime;
 		stbuf->st_mtim = single_file.mtime;
 	} else {
@@ -226,7 +231,10 @@ static bool sf_statx(fuse_ino_t ino, int statx_mask, struct statx *stx)
 		stx->stx_nlink = 1;
 		stx->stx_size = single_file.isize;
 		stx->stx_blksize = single_file.blocksize;
-		stx->stx_blocks = howmany(single_file.isize, 512);
+		if (single_file_ops && single_file_ops->calc_st_blocks)
+			stx->stx_blocks = single_file_ops->calc_st_blocks();
+		else
+			stx->stx_blocks = howmany(single_file.isize, 512);
 		stx->stx_atime.tv_sec = single_file.atime.tv_sec;
 		stx->stx_atime.tv_nsec = single_file.atime.tv_nsec;
 		stx->stx_mtime.tv_sec = single_file.mtime.tv_sec;
@@ -275,8 +283,11 @@ static void single_file_statfs(struct statvfs *buf)
 	buf->f_frsize = 0;
 
 	buf->f_blocks = single_file.blocks;
-	buf->f_bfree = 0;
-	buf->f_bavail = 0;
+	if (single_file_ops && single_file_ops->calc_bfree)
+		buf->f_bfree = single_file_ops->calc_bfree();
+	else
+		buf->f_bfree = 0;
+	buf->f_bavail = buf->f_bfree;
 	buf->f_files = 1;
 	buf->f_ffree = 0;
 	buf->f_favail = 0;
@@ -636,7 +647,8 @@ static int check_fmt(mode_t expected_fmt, const struct stat *statbuf,
 }
 
 int single_file_configure(const char *device, mode_t expected_fmt,
-			  const char *filename)
+			  const char *filename,
+			  const struct single_file_ops *fops)
 {
 	struct stat statbuf;
 	unsigned long long backing_size;
@@ -721,10 +733,11 @@ int single_file_configure(const char *device, mode_t expected_fmt,
 	single_file.isize = round_down(single_file.isize, single_file.blocksize);
 	single_file.blocks = single_file.isize / single_file.blocksize;
 
-	return single_file_configure_simple(filename);
+	return single_file_configure_simple(filename, fops);
 }
 
-int single_file_configure_simple(const char *filename)
+int single_file_configure_simple(const char *filename,
+				 const struct single_file_ops *fops)
 {
 	if (!single_file.blocksize)
 		single_file.blocksize = sysconf(_SC_PAGESIZE);
@@ -743,6 +756,7 @@ int single_file_configure_simple(const char *filename)
 		single_file_name_set = true;
 	}
 
+	single_file_ops = fops;
 	return 0;
 }
 
@@ -757,4 +771,6 @@ void single_file_close(void)
 	if (single_file_name_set)
 		free((void *)single_file_name);
 	single_file_name_set = false;
+
+	single_file_ops = NULL;
 }

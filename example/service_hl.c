@@ -230,7 +230,7 @@ int main(int argc, char *argv[])
 		goto err_out1;
 	}
 
-	ret = single_file_configure(hl.device, 0, NULL);
+	ret = single_file_configure(hl.device, 0, NULL, NULL);
 	if (ret) {
 		ret = -1;
 		goto err_out1;
