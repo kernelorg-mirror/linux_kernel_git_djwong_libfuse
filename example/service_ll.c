@@ -258,7 +258,7 @@ int main(int argc, char *argv[])
 	if (fuse_service_finish_file_requests(ll.service))
 		goto err_singlefile;
 
-	if (single_file_configure(ll.device, 0, NULL))
+	if (single_file_configure(ll.device, 0, NULL, NULL))
 		goto err_singlefile;
 
 	ll.se = fuse_session_new(&args, &service_ll_oper,
