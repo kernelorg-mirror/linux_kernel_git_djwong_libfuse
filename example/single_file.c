@@ -63,6 +63,7 @@ struct single_file single_file = {
 	.file_fd = -1,
 	.mode = S_IFREG | 0444,
 	.lock = PTHREAD_MUTEX_INITIALIZER,
+	.fixed_size = true,
 };
 
 static fuse_ino_t single_file_path_to_ino(const char *path)
@@ -457,8 +458,9 @@ void single_file_ll_setattr(fuse_req_t req, fuse_ino_t ino, struct stat *attr,
 
 	if (ino != SINGLE_FILE_INO)
 		goto deny;
-	if (to_set & (FUSE_SET_ATTR_UID | FUSE_SET_ATTR_GID |
-		      FUSE_SET_ATTR_SIZE))
+	if (to_set & (FUSE_SET_ATTR_UID | FUSE_SET_ATTR_GID))
+		goto deny;
+	if ((to_set & FUSE_SET_ATTR_SIZE) && single_file.fixed_size)
 		goto deny;
 	if (single_file.ro)
 		goto deny;
@@ -485,6 +487,8 @@ void single_file_ll_setattr(fuse_req_t req, fuse_ino_t ino, struct stat *attr,
 		single_file.ctime = attr->st_mtim;
 	else
 		single_file.ctime = now;
+	if (to_set & FUSE_SET_ATTR_SIZE)
+		single_file.isize = attr->st_size;
 	pthread_mutex_unlock(&single_file.lock);
 
 	single_file_ll_getattr(req, ino, fi);
@@ -561,11 +565,18 @@ int single_file_hl_chown(const char *path, uid_t owner, gid_t group,
 int single_file_hl_truncate(const char *path, off_t len,
 			    struct fuse_file_info *fi)
 {
-	(void)path;
-	(void)len;
-	(void)fi;
+	fuse_ino_t ino = single_open_file_path_to_ino(fi, path);
 
-	return -EPERM;
+	if (ino != SINGLE_FILE_INO)
+		return -EPERM;
+	if (single_file.fixed_size)
+		return -EPERM;
+
+	pthread_mutex_lock(&single_file.lock);
+	single_file.isize = len;
+	pthread_mutex_unlock(&single_file.lock);
+
+	return 0;
 }
 
 void single_file_ll_lookup(fuse_req_t req, fuse_ino_t parent, const char *name)
@@ -832,6 +843,9 @@ again:
 
 int single_file_check_write(off_t pos, size_t *count)
 {
+	if (!single_file.fixed_size)
+		return 0;
+
 	if (pos >= single_file.isize)
 		return -EFBIG;
 

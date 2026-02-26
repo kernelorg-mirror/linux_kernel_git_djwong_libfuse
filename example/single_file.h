@@ -54,6 +54,7 @@ struct single_file {
 	bool sync;
 	bool require_bdev;
 	bool uses_iomap;
+	bool fixed_size;
 
 	int awu_min, awu_max;
 	unsigned int blocksize;
