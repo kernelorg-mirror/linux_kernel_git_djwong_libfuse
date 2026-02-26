@@ -47,6 +47,7 @@ struct single_file single_file = {
 	.allow_dio = 1,
 	.mode = S_IFREG | 0444,
 	.lock = PTHREAD_MUTEX_INITIALIZER,
+	.fixed_size = 1,
 };
 
 static void dirbuf_add(fuse_req_t req, struct dirbuf *b, const char *name,
@@ -318,6 +319,8 @@ void single_file_setattr(fuse_req_t req, fuse_ino_t ino, struct stat *attr,
 		single_file.atime = attr->st_atim;
 	if (to_set & FUSE_SET_ATTR_MTIME)
 		single_file.mtime = attr->st_mtim;
+	if (!single_file.fixed_size && (to_set & FUSE_SET_ATTR_SIZE))
+		single_file.isize = attr->st_size;
 	pthread_mutex_unlock(&single_file.lock);
 
 	single_file_getattr(req, ino, fi);
