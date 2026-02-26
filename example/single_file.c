@@ -33,6 +33,7 @@ struct dirbuf {
 
 struct single_file_stat {
 	struct fuse_entry_param entry;
+	unsigned int iflags;
 };
 
 const char *single_file_name = "single_file";
@@ -119,6 +120,14 @@ static int sf_stat(fuse_ino_t ino, struct single_file_stat *llstat)
 	entry->attr_timeout = 0.0;
 	entry->entry_timeout = 0.0;
 	entry->ino = ino;
+
+	if (single_file.uses_iomap) {
+		llstat->iflags = FUSE_IFLAG_IOMAP | FUSE_IFLAG_EXCLUSIVE;
+		if (single_file.sync)
+			llstat->iflags |= FUSE_IFLAG_SYNC;
+		if (single_file.ro)
+			llstat->iflags |= FUSE_IFLAG_IMMUTABLE;
+	}
 
 	return 0;
 }
@@ -241,6 +250,9 @@ void single_file_getattr(fuse_req_t req, fuse_ino_t ino, struct fuse_file_info *
 	pthread_mutex_unlock(&single_file.lock);
 	if (ret)
 		fuse_reply_err(req, ret);
+	else if (single_file.uses_iomap)
+		fuse_reply_attr_iflags(req, &llstat.entry.attr, llstat.iflags,
+				       llstat.entry.attr_timeout);
 	else
 		fuse_reply_attr(req, &llstat.entry.attr,
 				llstat.entry.attr_timeout);
@@ -276,7 +288,10 @@ void single_file_lookup(fuse_req_t req, fuse_ino_t parent, const char *name)
 	if (ret)
 		goto enoent;
 
-	fuse_reply_entry(req, &llstat.entry);
+	if (single_file.uses_iomap)
+		fuse_reply_entry_iflags(req, &llstat.entry, llstat.iflags);
+	else
+		fuse_reply_entry(req, &llstat.entry);
 	return;
 
 enoent:
