@@ -37,6 +37,7 @@ extern struct single_file single_file;
 struct single_file_ops {
 	uint64_t (*calc_st_blocks)(void);
 	uint64_t (*calc_bfree)(void);
+	uint64_t (*calc_blocks)(void);
 };
 
 static inline uint64_t b_to_fsbt(uint64_t off)
