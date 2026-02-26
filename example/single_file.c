@@ -41,6 +41,7 @@ fuse_ino_t single_parent_ino = SINGLE_PARENT_INO_DEFAULT;
 fuse_ino_t single_file_ino = SINGLE_FILE_INO_DEFAULT;
 uint64_t (*single_file_calc_st_blocks)(void);
 uint64_t (*single_file_calc_bfree)(void);
+uint64_t (*single_file_calc_blocks)(void);
 
 struct single_file single_file = {
 	.backing_fd = -1,
@@ -269,7 +270,10 @@ void single_file_statfs(fuse_req_t req, fuse_ino_t ino)
 	buf.f_bsize = single_file.blocksize;
 	buf.f_frsize = 0;
 
-	buf.f_blocks = single_file.blocks;
+	if (single_file_calc_blocks)
+		buf.f_blocks = single_file_calc_blocks();
+	else
+		buf.f_blocks = single_file.blocks;
 	if (single_file_calc_bfree)
 		buf.f_bfree = single_file_calc_bfree();
 	else
