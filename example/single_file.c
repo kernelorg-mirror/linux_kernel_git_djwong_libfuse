@@ -25,6 +25,7 @@
 #include "fuse_lowlevel.h"
 #include "fuse.h"
 #include "fuse_service.h"
+#include "fuse_loopdev.h"
 #define USE_SINGLE_FILE_LL_API
 #define USE_SINGLE_FILE_HL_API
 #include "single_file.h"
@@ -44,6 +45,7 @@ struct dirbuf {
 
 struct single_file_stat {
 	struct fuse_entry_param entry;
+	unsigned int iflags;
 };
 
 #define SINGLE_FILE_INO		(FUSE_ROOT_ID + 1)
@@ -54,6 +56,7 @@ static bool single_file_name_set;
 struct single_file single_file = {
 	.backing_fd = -1,
 	.allow_dio = true,
+	.file_fd = -1,
 	.mode = S_IFREG | 0444,
 	.lock = PTHREAD_MUTEX_INITIALIZER,
 };
@@ -200,6 +203,14 @@ static bool sf_stat(fuse_ino_t ino, struct single_file_stat *llstat)
 	entry->entry_timeout = 0.0;
 	entry->ino = ino;
 
+	if (single_file.uses_iomap) {
+		llstat->iflags = FUSE_IFLAG_IOMAP | FUSE_IFLAG_EXCLUSIVE;
+		if (single_file.sync)
+			llstat->iflags |= FUSE_IFLAG_SYNC;
+		if (single_file.ro)
+			llstat->iflags |= FUSE_IFLAG_IMMUTABLE;
+	}
+
 	return true;
 }
 
@@ -336,6 +347,9 @@ void single_file_ll_getattr(fuse_req_t req, fuse_ino_t ino,
 	pthread_mutex_unlock(&single_file.lock);
 	if (!filled)
 		fuse_reply_err(req, ENOENT);
+	else if (single_file.uses_iomap)
+		fuse_reply_attr_iflags(req, &llstat.entry.attr, llstat.iflags,
+				       llstat.entry.attr_timeout);
 	else
 		fuse_reply_attr(req, &llstat.entry.attr,
 				llstat.entry.attr_timeout);
@@ -497,6 +511,8 @@ void single_file_ll_lookup(fuse_req_t req, fuse_ino_t parent, const char *name)
 	pthread_mutex_unlock(&single_file.lock);
 	if (!filled)
 		fuse_reply_err(req, ENOENT);
+	else if (single_file.uses_iomap)
+		fuse_reply_entry_iflags(req, &llstat.entry, llstat.iflags);
 	else
 		fuse_reply_entry(req, &llstat.entry);
 }
@@ -686,6 +702,20 @@ int single_file_opt_proc(void *data, const char *arg, int key,
 	return 1;
 }
 
+int single_file_open(const char *path)
+{
+	const int open_flags = (single_file.ro ? O_RDONLY : O_RDWR) | O_EXCL;
+	int fd = open(path, open_flags);
+
+	if (fd < 0) {
+		perror(path);
+		return -1;
+	}
+
+	single_file.backing_fd = fd;
+	return 0;
+}
+
 int single_file_service_open(struct fuse_service *sf, const char *path)
 {
 	int open_flags = single_file.ro ? O_RDONLY : O_RDWR;
@@ -747,7 +777,51 @@ void single_file_check_read(off_t pos, size_t *count)
 		*count = 0;
 }
 
-int single_file_configure(const char *device, const char *filename)
+static int check_fmt(mode_t expected_fmt, const struct stat *statbuf,
+		     const char *device)
+{
+	const char *type = NULL;
+
+	switch (expected_fmt) {
+	case S_IFREG:
+		type = "regular file";
+		break;
+	case S_IFDIR:
+		type = "directory";
+		break;
+	case S_IFLNK:
+		type = "symlink";
+		break;
+	case S_IFBLK:
+		type = "block device";
+		break;
+	case S_IFCHR:
+		type = "char device";
+		break;
+	case S_IFIFO:
+		type = "fifo";
+		break;
+	case S_IFSOCK:
+		type = "socket";
+		break;
+	case 0:
+		return 0;
+	default:
+		fprintf(stderr, "%s: unrecognized format 0o%o\n",
+			device, expected_fmt);
+		return -1;
+	}
+
+	if (expected_fmt != (statbuf->st_mode & S_IFMT)) {
+		fprintf(stderr, "%s: Not a %s\n", device, type);
+		return -1;
+	}
+
+	return 0;
+}
+
+int single_file_configure(const char *device, mode_t expected_fmt,
+			  const char *filename)
 {
 	struct stat statbuf;
 	unsigned long long backing_size;
@@ -760,8 +834,34 @@ int single_file_configure(const char *device, const char *filename)
 		perror(device);
 		return -1;
 	}
+
+	if (expected_fmt == S_IFBLK && !S_ISBLK(statbuf.st_mode)) {
+		int loop_fd = -1;
+
+		ret = fuse_loopdev_setup(single_file.backing_fd,
+					 (single_file.ro ? O_RDONLY : O_RDWR),
+					 device, 5, &loop_fd, NULL);
+		if (ret) {
+			fprintf(stderr, "%s: %s\n", device, strerror(-ret));
+			return -1;
+		}
+
+		single_file.file_fd = single_file.backing_fd;
+		single_file.backing_fd = loop_fd;
+
+		ret = fstat(single_file.backing_fd, &statbuf);
+		if (ret) {
+			perror(device);
+			return -1;
+		}
+	}
+
 	lbasize = statbuf.st_blksize;
 	backing_size = statbuf.st_size;
+
+	ret = check_fmt(expected_fmt, &statbuf, device);
+	if (ret)
+		return ret;
 
 	if (S_ISBLK(statbuf.st_mode)) {
 #ifdef BLKSSZGET
@@ -850,6 +950,9 @@ void single_file_close(void)
 {
 	close(single_file.backing_fd);
 	single_file.backing_fd = -1;
+
+	close(single_file.file_fd);
+	single_file.file_fd = -1;
 
 	if (single_file_name_set)
 		free((void *)single_file_name);
