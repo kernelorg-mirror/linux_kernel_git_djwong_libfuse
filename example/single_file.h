@@ -23,6 +23,7 @@ struct single_file {
 	pthread_mutex_t lock;
 
 	bool uses_iomap;
+	bool fixed_size;
 };
 
 #define SINGLE_PARENT_INO_DEFAULT	(FUSE_ROOT_ID)
