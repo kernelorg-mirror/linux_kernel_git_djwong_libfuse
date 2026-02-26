@@ -35,6 +35,7 @@ extern fuse_ino_t single_file_ino;
 extern struct single_file single_file;
 extern uint64_t (*single_file_calc_st_blocks)(void);
 extern uint64_t (*single_file_calc_bfree)(void);
+extern uint64_t (*single_file_calc_blocks)(void);
 
 void single_file_readdir(fuse_req_t req, fuse_ino_t ino, size_t size,
 				off_t off, struct fuse_file_info *fi);
