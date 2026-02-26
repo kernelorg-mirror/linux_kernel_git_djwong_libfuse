@@ -88,12 +88,14 @@ struct ioow_ll {
 
 	/* really booleans */
 	int debug;
+	int iomap_cache;
 
 	int dev_index;
 };
 
 static struct ioow_ll ll = {
 	.file_fd = -1,
+	.iomap_cache = 1,
 };
 
 static uint64_t ioow_bytes_allocated(void)
@@ -489,6 +491,23 @@ static void ioow_ll_iomap_begin(fuse_req_t req, fuse_ino_t ino,
 		goto out_unlock;
 	}
 
+	/*
+	 * For real IO operations, cache the mapping in the kernel so that we
+	 * can reuse them for subsequent IO to the same regions.  Don't let
+	 * FIEMAP thrash the cache.
+	 */
+	if (!(opflags & FUSE_IOMAP_OP_REPORT) && ll.iomap_cache) {
+		ret = fuse_lowlevel_iomap_upsert_mappings(ll.se, ino, ino,
+							  &read, &write);
+		if (ret) {
+			ret = -ret;
+			goto out_unlock;
+		}
+
+		fuse_file_iomap_retry_cache(&read);
+		fuse_file_iomap_retry_cache(&write);
+	}
+
 out_unlock:
 	pthread_mutex_unlock(&single_file.lock);
 out_reply:
@@ -676,6 +695,8 @@ static const struct fuse_lowlevel_ops ioow_ll_oper = {
 
 static struct fuse_opt ioow_ll_opts[] = {
 	IOOW_LL_OPT("debug",		debug,			1),
+	IOOW_LL_OPT("iomap_cache",	iomap_cache,		1),
+	IOOW_LL_OPT("noiomap_cache",	iomap_cache,		0),
 	SINGLE_FILE_OPT_KEYS,
 	FUSE_OPT_END
 };
