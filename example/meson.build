@@ -13,7 +13,7 @@ if not platform.endswith('bsd') and platform != 'dragonfly'
 endif
 
 if platform.endswith('linux')
-    examples += [ 'iomap_ll' ]
+    examples += [ 'iomap_ll', 'iomap_inline_ll' ]
 endif
 
 threaded_examples = [ 'notify_inval_inode',
