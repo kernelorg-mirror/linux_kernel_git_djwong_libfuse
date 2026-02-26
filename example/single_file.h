@@ -53,6 +53,7 @@ struct single_file {
 	bool allow_dio;
 	bool sync;
 	bool uses_iomap;
+	bool fixed_size;
 
 	int awu_min, awu_max;
 	unsigned int blocksize;
