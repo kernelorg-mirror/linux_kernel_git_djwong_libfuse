@@ -382,7 +382,10 @@ static void single_file_statfs(struct statvfs *buf)
 	buf->f_bsize = single_file.blocksize;
 	buf->f_frsize = 0;
 
-	buf->f_blocks = single_file.blocks;
+	if (single_file_ops && single_file_ops->calc_blocks)
+		buf->f_blocks = single_file_ops->calc_blocks();
+	else
+		buf->f_blocks = single_file.blocks;
 	if (single_file_ops && single_file_ops->calc_bfree)
 		buf->f_bfree = single_file_ops->calc_bfree();
 	else
