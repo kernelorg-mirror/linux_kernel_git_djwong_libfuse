@@ -293,7 +293,7 @@ int main(int argc, char *argv[])
 		goto err_out1;
 	}
 
-	ret = single_file_configure(ll.device, NULL);
+	ret = single_file_configure(ll.device, 0, NULL);
 	if (ret) {
 		ret = -1;
 		goto err_out1;

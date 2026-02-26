@@ -9,6 +9,7 @@
 #define FUSE_SINGLE_FILE_H_
 
 struct single_file {
+	int file_fd;
 	int backing_fd;
 
 	uint64_t isize;
@@ -19,6 +20,7 @@ struct single_file {
 	bool ro;
 	bool allow_dio;
 	bool sync;
+	bool uses_iomap;
 
 	unsigned int blocksize;
 
@@ -73,7 +75,8 @@ int single_file_opt_proc(void *data, const char *arg, int key,
 
 unsigned long long parse_num_blocks(const char *arg, int log_block_size);
 
-int single_file_configure(const char *device, const char *filename);
+int single_file_configure(const char *device, mode_t expected_fmt,
+			  const char *filename);
 int single_file_configure_simple(const char *filename);
 void single_file_close(void);
 
