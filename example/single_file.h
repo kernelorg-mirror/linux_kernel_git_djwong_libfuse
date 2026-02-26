@@ -20,6 +20,8 @@ struct single_file {
 	struct timespec mtime;
 
 	pthread_mutex_t lock;
+
+	bool uses_iomap;
 };
 
 #define SINGLE_PARENT_INO_DEFAULT	(FUSE_ROOT_ID)

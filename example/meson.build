@@ -19,6 +19,8 @@ if platform.endswith('linux')
     configure_file(input: 'service_ll.socket.in',
                    output: 'service_ll.socket',
                    configuration: private_cfg)
+
+    single_file_examples += [ 'iomap_ll' ]
 endif
 
 threaded_examples = [ 'notify_inval_inode',
