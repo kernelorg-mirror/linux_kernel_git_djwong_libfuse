@@ -205,7 +205,7 @@ int main(int argc, char *argv[])
 	if (fuse_service_finish_file_requests(hl.service))
 		goto err_singlefile;
 
-	if (single_file_configure(hl.device, NULL))
+	if (single_file_configure(hl.device, 0, NULL))
 		goto err_singlefile;
 
 	fuse_service_expect_mount_format(hl.service, S_IFDIR);
