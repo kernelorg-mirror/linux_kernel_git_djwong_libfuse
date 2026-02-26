@@ -150,6 +150,8 @@ static int ioow_iomap_config_devices(void)
 		return ret;
 	}
 
+	single_file_configure_atomic_write();
+
 	ret = ioctl(single_file.backing_fd, BLKBSZSET, &blocksize);
 	if (ret) {
 		printf("%s: cannot set block size %u: %s\n",
@@ -435,6 +437,9 @@ static void ioow_ll_iomap_begin(fuse_req_t req, fuse_ino_t ino,
 		goto out_unlock;
 	}
 
+	if (opflags & FUSE_IOMAP_OP_ATOMIC)
+		read.flags |= FUSE_IOMAP_F_ATOMIC_BIO;
+
 	if (ll.debug) {
 		fprintf(stderr,
 "%s: read offset 0x%llx length 0x%llx type %u dev %u addr 0x%llx flags 0x%x\n",
@@ -699,6 +704,8 @@ int main(int argc, char *argv[])
 	struct fuse_args args = FUSE_ARGS_INIT(argc, argv);
 	struct fuse_cmdline_opts opts = { };
 	int ret = 1;
+
+	single_file.fixed_size = false;
 
 	if (fuse_opt_parse(&args, &ll, ioow_ll_opts, ioow_ll_opt_proc))
 		goto err_args;
