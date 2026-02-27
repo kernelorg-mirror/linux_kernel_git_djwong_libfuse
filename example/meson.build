@@ -13,7 +13,11 @@ if not platform.endswith('bsd') and platform != 'dragonfly'
 endif
 
 if platform.endswith('linux')
-    examples += [ 'iomap_ll', 'iomap_inline_ll', 'iomap_ow_ll' ]
+    examples += [ 'iomap_ll', 'iomap_inline_ll', 'iomap_ow_ll',
+                  'iomap_service_ll' ]
+    configure_file(input: 'iomap_service_ll.socket.in',
+                   output: 'iomap_service_ll.socket',
+                   configuration: private_cfg)
 endif
 
 threaded_examples = [ 'notify_inval_inode',
