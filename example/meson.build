@@ -14,9 +14,12 @@ endif
 
 if platform.endswith('linux')
     examples += [ 'iomap_ll', 'iomap_inline_ll', 'iomap_ow_ll',
-                  'service_ll' ]
+                  'service_ll', 'iomap_service_ll' ]
     configure_file(input: 'service_ll.socket.in',
                    output: 'service_ll.socket',
+                   configuration: private_cfg)
+    configure_file(input: 'iomap_service_ll.socket.in',
+                   output: 'iomap_service_ll.socket',
                    configuration: private_cfg)
 endif
 
