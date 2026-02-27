@@ -52,11 +52,13 @@ struct ioservice_ll {
 
 	/* really booleans */
 	int debug;
+	int iomap_cache;
 
 	int dev_index;
 };
 
 static struct ioservice_ll ll = {
+	.iomap_cache = 1,
 };
 
 static void ioservice_ll_init(void *userdata, struct fuse_conn_info *conn)
@@ -216,6 +218,22 @@ static void ioservice_ll_iomap_begin(fuse_req_t req, fuse_ino_t ino,
 		goto out_unlock;
 	}
 
+	/*
+	 * For real IO operations, cache the mapping in the kernel so that we
+	 * can reuse them for subsequent IO to the same regions.  Don't let
+	 * FIEMAP thrash the cache.
+	 */
+	if (!(opflags & FUSE_IOMAP_OP_REPORT) && ll.iomap_cache) {
+		ret = fuse_lowlevel_iomap_upsert_mappings(ll.se, ino, ino,
+							  &read, NULL);
+		if (ret) {
+			ret = -ret;
+			goto out_unlock;
+		}
+
+		fuse_file_iomap_retry_cache(&read);
+	}
+
 out_unlock:
 	pthread_mutex_unlock(&single_file.lock);
 out_reply:
@@ -244,6 +262,8 @@ static const struct fuse_lowlevel_ops ioservice_ll_oper = {
 
 static struct fuse_opt ioservice_ll_opts[] = {
 	IOMAP_SERVICE_LL_OPT("debug",		debug,			1),
+	IOMAP_SERVICE_LL_OPT("iomap_cache",	iomap_cache,		1),
+	IOMAP_SERVICE_LL_OPT("noiomap_cache",	iomap_cache,		0),
 	SINGLE_FILE_OPT_KEYS,
 	FUSE_OPT_END
 };
