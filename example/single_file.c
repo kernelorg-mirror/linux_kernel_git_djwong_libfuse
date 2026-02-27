@@ -823,7 +823,8 @@ int single_file_open(const char *path)
 	return 0;
 }
 
-int single_file_service_open(struct fuse_service *sf, const char *path)
+int single_file_service_open(struct fuse_service *sf, const char *path,
+			     unsigned int request_flags)
 {
 	int open_flags = single_file.ro ? O_RDONLY : O_RDWR;
 	int fd;
@@ -832,11 +833,12 @@ int single_file_service_open(struct fuse_service *sf, const char *path)
 again:
 	if (single_file.require_bdev)
 		ret = fuse_service_request_blockdev(sf, path,
-						    open_flags | O_EXCL, 0, 0,
+						    open_flags | O_EXCL, 0,
+						    request_flags,
 						    single_file.blocksize);
 	else
 		ret = fuse_service_request_file(sf, path, open_flags | O_EXCL,
-						0, 0);
+						0, request_flags);
 	if (ret)
 		return ret;
 
