@@ -116,7 +116,8 @@ int single_file_opt_proc(void *data, const char *arg, int key,
 unsigned long long parse_num_blocks(const char *arg, int log_block_size);
 
 struct fuse_service;
-int single_file_service_open(struct fuse_service *sf, const char *path);
+int single_file_service_open(struct fuse_service *sf, const char *path,
+			     unsigned int request_flags);
 int single_file_open(const char *path);
 
 int single_file_configure(const char *device, mode_t expected_fmt,

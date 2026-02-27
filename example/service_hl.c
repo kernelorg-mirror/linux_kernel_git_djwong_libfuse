@@ -189,7 +189,7 @@ int main(int argc, char *argv[])
 	if (fuse_opt_parse(&args, &hl, service_hl_opts, service_hl_opt_proc))
 		goto err_service;
 
-	if (single_file_service_open(hl.service, hl.device))
+	if (single_file_service_open(hl.service, hl.device, 0))
 		goto err_service;
 
 	if (fuse_service_finish_file_requests(hl.service))
