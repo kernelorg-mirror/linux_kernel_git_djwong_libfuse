@@ -1,5 +1,5 @@
 examples = [ 'passthrough', 'passthrough_fh',
-             'hello', 'hello_ll',
+             'hello',
              'printcap', 'ioctl_client', 'ioctl_ll_client', 'poll_client',
              'ioctl', 'ioctl_ll', 'cuse', 'cuse_client' ]
 
@@ -12,7 +12,7 @@ if not platform.endswith('bsd') and platform != 'dragonfly'
     examples += [ 'null' ]
 endif
 
-single_file_examples = [ ]
+single_file_examples = [ 'hello_ll' ]
 
 if platform.endswith('linux')
     single_file_examples += [ 'service_ll' ]
