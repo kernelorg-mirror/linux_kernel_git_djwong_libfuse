@@ -32,7 +32,7 @@ jobs:
           sudo apt-get install -y clang doxygen gcc gcc-10 gcc-9 valgrind \
             gcc-multilib g++-multilib libc6-dev-i386 \
             libpcap0.8-dev:i386 libudev-dev:i386 pkg-config:i386 \
-            liburing-dev libnuma-dev
+            liburing-dev libnuma-dev libsystemd-dev systemd-dev
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - uses: actions/setup-python@v6
         with:
