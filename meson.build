@@ -73,6 +73,7 @@ service_socket_dir = get_option('service-socket-dir')
 if service_socket_dir == ''
   service_socket_dir = '/run/filesystems'
 endif
+private_cfg.set('FUSE_SERVICE_SOCKET_DIR_RAW', service_socket_dir)
 private_cfg.set_quoted('FUSE_SERVICE_SOCKET_DIR', service_socket_dir)
 
 # Test for presence of some functions
@@ -143,6 +144,20 @@ special_funcs = {
            int res = fsconfig(fsfd, FSCONFIG_SET_STRING, "source", "test", 0);
            int mntfd = fsmount(fsfd, FSMOUNT_CLOEXEC, 0);
            res = move_mount(mntfd, "", AT_FDCWD, "/mnt", MOVE_MOUNT_F_EMPTY_PATH);
+           return 0;
+       }
+    ''',
+    'linux_bdev_ioctls': '''
+       #define _GNU_SOURCE
+       #include <stddef.h>
+       #include <sys/ioctl.h>
+       #include <sys/stat.h>
+       #include <linux/fs.h>
+       #include <linux/stat.h>
+
+       int main(void) {
+           ioctl(-1, BLKSSZGET, 0);
+           ioctl(-1, BLKGETSIZE64, 0);
            return 0;
        }
     '''
