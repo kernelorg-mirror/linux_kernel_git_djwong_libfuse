@@ -227,6 +227,21 @@ if private_cfg.get('HAVE_SCM_RIGHTS', false) and private_cfg.get('HAVE_SYSTEMD',
   private_cfg.set('HAVE_SERVICEMOUNT', true)
 endif
 
+# Check for fsmount/fsconfig/fsopen
+code = '''
+#include <sys/mount.h>
+int main(void) {
+  int mfd;
+  int fsopenfd = fsopen("", FSOPEN_CLOEXEC);
+  fsconfig(fsopenfd, FSCONFIG_SET_STRING, "", "", 0);
+  fsconfig(fsopenfd, FSCONFIG_SET_FLAG, "", "", 0);
+  mfd = fsmount(fsopenfd, FSMOUNT_CLOEXEC, 0);
+  move_mount(mfd, "", -1, "", MOVE_MOUNT_F_EMPTY_PATH | MOVE_MOUNT_T_EMPTY_PATH);
+}'''
+if cc.links(code, name: 'fsopen/fsconfig/fsmount')
+  private_cfg.set('HAVE_FSMOUNT', true)
+endif
+
 #
 # Compiler configuration
 #
