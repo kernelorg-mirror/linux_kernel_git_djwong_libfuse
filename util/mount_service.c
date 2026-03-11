@@ -31,6 +31,7 @@
 #include "fuse_i.h"
 #include "fuse_service_priv.h"
 #include "mount_service.h"
+#include "fuser_conf.h"
 
 #define FUSE_KERN_DEVICE_ENV	"FUSE_KERN_DEVICE"
 #define FUSE_DEV		"/dev/fuse"
@@ -182,7 +183,7 @@ static int mount_service_send_hello(struct mount_service *mo)
 	};
 	ssize_t size;
 
-	if (getuid() == 0)
+	if (getuid() == 0 || user_allow_other)
 		hello.flags |= htonl(FUSE_SERVICE_FLAG_ALLOW_OTHER);
 
 	size = sendmsg(mo->sockfd, &msg, MSG_EOR | MSG_NOSIGNAL);
@@ -707,6 +708,8 @@ static int mount_service_handle_mntopts_cmd(struct mount_service *mo,
 {
 	struct fuse_service_string_command *oc =
 			container_of(p, struct fuse_service_string_command, p);
+	char *tokstr = oc->value;
+	char *tok, *savetok;
 
 	if (mo->mntopts) {
 		fprintf(stderr, "%s: mount options respecified!\n",
@@ -721,6 +724,36 @@ static int mount_service_handle_mntopts_cmd(struct mount_service *mo,
 		fprintf(stderr, "%s: alloc mount options string: %s\n",
 			mo->msgtag, strerror(error));
 		return mount_service_send_reply(mo, error);
+	}
+
+	/* strtok_r mutates tokstr aka oc->value */
+	while ((tok = strtok_r(tokstr, ",", &savetok)) != NULL) {
+		char *equals = strchr(tok, '=');
+		char oldchar = 0;
+
+		if (equals) {
+			oldchar = *equals;
+			*equals = 0;
+		}
+
+		if (getuid() != 0 && !user_allow_other &&
+		    (!strcmp(tok, "allow_other") ||
+		     !strcmp(tok, "allow_root"))) {
+			fprintf(stderr,
+"%s: option %s only allowed if 'user_allow_other' is set in %s\n",
+				mo->msgtag, tok, FUSE_CONF);
+			return mount_service_send_reply(mo, EPERM);
+		}
+		if (!strcmp(tok, "blkdev") && getuid() != 0) {
+			fprintf(stderr, "%s: option blkdev is privileged\n",
+				mo->msgtag);
+			return mount_service_send_reply(mo, EPERM);
+		}
+
+		if (equals)
+			*equals = oldchar;
+
+		tokstr = NULL;
 	}
 
 	return mount_service_send_reply(mo, 0);
@@ -902,6 +935,18 @@ static int mount_service_handle_mount_cmd(struct mount_service *mo,
 		return mount_service_send_reply(mo, EACCES);
 	}
 
+	/* fuse.conf can limit the number of unprivileged fuse mounts */
+	if (getuid() != 0 && mount_max != -1) {
+		int mount_count = count_fuse_fs(mo->msgtag);
+
+		if (mount_count >= mount_max) {
+			fprintf(stderr,
+"%s: too many FUSE filesystems mounted; mount_max=N can be set in %s\n",
+				mo->msgtag, FUSE_CONF);
+			return mount_service_send_reply(mo, ENOMEM);
+		}
+	}
+
 	return mount_service_regular_mount(mo, oc, &stbuf);
 }
 
@@ -956,6 +1001,8 @@ int mount_service_main(int argc, char *argv[])
 		mo.msgtag = argv[0];
 	else
 		mo.msgtag = "mount.service";
+
+	read_conf(mo.msgtag);
 
 	ret = mount_service_init(&mo, argc, argv);
 	if (ret)
