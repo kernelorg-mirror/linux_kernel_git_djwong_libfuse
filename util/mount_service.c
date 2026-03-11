@@ -1,0 +1,1041 @@
+/*
+ * FUSE: Filesystem in Userspace
+ * Copyright (C) 2025-2026 Oracle.
+ * Author: Darrick J. Wong <djwong@kernel.org>
+ *
+ * This program can be distributed under the terms of the GNU GPLv2.
+ * See the file GPL2.txt.
+ *
+ * This program does the mounting of FUSE filesystems that run in systemd
+ */
+#define _GNU_SOURCE
+#include "fuse_config.h"
+#include <stdint.h>
+#include <sys/mman.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/mount.h>
+#include <stdbool.h>
+#include <limits.h>
+#include <sys/stat.h>
+#include <arpa/inet.h>
+
+#include "mount_util.h"
+#include "util.h"
+#include "fuse_i.h"
+#include "fuse_service_priv.h"
+#include "mount_service.h"
+
+#define FUSE_KERN_DEVICE_ENV	"FUSE_KERN_DEVICE"
+#define FUSE_DEV		"/dev/fuse"
+
+struct mount_service {
+	/* prefix for printing error messages */
+	const char *msgtag;
+
+	/* alleged fuse subtype based on -t cli argument */
+	const char *subtype;
+
+	/* full fuse filesystem type we give to mount() */
+	char *fstype;
+
+	/* source argument to mount() */
+	char *source;
+
+	/* target argument (aka mountpoint) to mount() */
+	char *mountpoint;
+
+	/* mountpoint that we pass to mount() */
+	const char *real_mountpoint;
+
+	/* mount options */
+	char *mntopts;
+
+	/* socket fd */
+	int sockfd;
+
+	/* /dev/fuse device */
+	int fusedevfd;
+
+	/* memfd for cli arguments */
+	int argvfd;
+
+	/* O_PATH fd for mount point */
+	int mountfd;
+};
+
+/* Filter out the subtype of the filesystem (e.g. fuse.Y -> Y) */
+const char *mount_service_subtype(const char *fstype)
+{
+	char *period = strrchr(fstype, '.');
+
+	if (period)
+		return period + 1;
+
+	return fstype;
+}
+
+static int mount_service_init(struct mount_service *mo, int argc, char *argv[])
+{
+	char *fstype = NULL;
+	int i;
+
+	mo->sockfd = -1;
+	mo->argvfd = -1;
+	mo->fusedevfd = -1;
+	mo->mountfd = -1;
+
+	for (i = 0; i < argc; i++) {
+		if (!strcmp(argv[i], "-t") && i + 1 < argc) {
+			fstype = argv[i + 1];
+			break;
+		}
+	}
+	if (!fstype) {
+		fprintf(stderr, "%s: cannot determine filesystem type.\n",
+			mo->msgtag);
+		return -1;
+	}
+
+	mo->subtype = mount_service_subtype(fstype);
+	return 0;
+}
+
+static int mount_service_connect(struct mount_service *mo)
+{
+	struct sockaddr_un name = {
+		.sun_family = AF_UNIX,
+	};
+	int sockfd;
+	ssize_t written;
+	int zero = 0;
+	int ret;
+
+	written = snprintf(name.sun_path, sizeof(name.sun_path),
+			FUSE_SERVICE_SOCKET_DIR "/%s", mo->subtype);
+	if (written > sizeof(name.sun_path)) {
+		fprintf(stderr, "%s: filesystem type name `%s' is too long.\n",
+			mo->msgtag, mo->subtype);
+		return -1;
+	}
+
+	sockfd = socket(AF_UNIX, SOCK_SEQPACKET, 0);
+	if (sockfd < 0) {
+		fprintf(stderr, "%s: opening %s service socket: %s\n",
+			mo->msgtag, mo->subtype, strerror(errno));
+		return -1;
+	}
+
+	ret = connect(sockfd, (const struct sockaddr *)&name, sizeof(name));
+	if (ret) {
+		if (errno == ENOENT)
+			fprintf(stderr, "%s: no safe filesystem driver for %s available.\n",
+				mo->msgtag, mo->subtype);
+		else
+			fprintf(stderr, "%s: %s: %s\n",
+				mo->msgtag, name.sun_path, strerror(errno));
+		goto out;
+	}
+
+#ifdef SO_PASSRIGHTS
+	/*
+	 * Don't let a malicious mount helper send us any fds.  We don't trust
+	 * the fuse server not to pollute our fd namespace, so we'll end now.
+	 */
+	ret = setsockopt(sockfd, SOL_SOCKET, SO_PASSRIGHTS, &zero,
+			 sizeof(zero));
+	if (ret) {
+		fprintf(stderr, "%s: disabling fd passing: %s\n",
+			mo->msgtag, strerror(errno));
+		goto out;
+	}
+#endif
+
+	mo->sockfd = sockfd;
+	return 0;
+out:
+	close(sockfd);
+	return -1;
+}
+
+static int mount_service_send_hello(struct mount_service *mo)
+{
+	struct fuse_service_hello hello = {
+		.p.magic = htonl(FUSE_SERVICE_HELLO_CMD),
+		.min_version = htons(FUSE_SERVICE_MIN_PROTO),
+		.max_version = htons(FUSE_SERVICE_MAX_PROTO),
+	};
+	struct fuse_service_hello_reply reply = { };
+	struct iovec iov = {
+		.iov_base = &hello,
+		.iov_len = sizeof(hello),
+	};
+	struct msghdr msg = {
+		.msg_iov = &iov,
+		.msg_iovlen = 1,
+	};
+	ssize_t size;
+
+	if (getuid() == 0)
+		hello.flags |= htonl(FUSE_SERVICE_FLAG_ALLOW_OTHER);
+
+	size = sendmsg(mo->sockfd, &msg, MSG_EOR | MSG_NOSIGNAL);
+	if (size < 0) {
+		fprintf(stderr, "%s: send hello: %s\n",
+			mo->msgtag, strerror(errno));
+		return -1;
+	}
+
+	iov.iov_base = &reply;
+	iov.iov_len = sizeof(reply);
+
+	size = recvmsg(mo->sockfd, &msg, MSG_TRUNC);
+	if (size < 0) {
+		fprintf(stderr, "%s: hello reply: %s\n",
+			mo->msgtag, strerror(errno));
+		return -1;
+	}
+	if (size != sizeof(reply)) {
+		fprintf(stderr, "%s: wrong hello reply size %zd, expected %zd\n",
+			mo->msgtag, size, sizeof(reply));
+		return -1;
+	}
+
+	if (reply.p.magic != ntohl(FUSE_SERVICE_HELLO_REPLY)) {
+		fprintf(stderr, "%s: %s service server did not reply to hello\n",
+			mo->msgtag, mo->subtype);
+		return -1;
+	}
+
+	if (ntohs(reply.version) < FUSE_SERVICE_MIN_PROTO ||
+	    ntohs(reply.version) > FUSE_SERVICE_MAX_PROTO) {
+		fprintf(stderr, "%s: unsupported protocol version %u\n",
+			mo->msgtag, ntohs(reply.version));
+		return -1;
+	}
+
+	return 0;
+}
+
+static int mount_service_capture_arg(struct mount_service *mo,
+				     struct fuse_service_memfd_argv *args,
+				     const char *string, off_t *array_pos,
+				     off_t *string_pos)
+{
+	const size_t string_len = strlen(string) + 1;
+	struct fuse_service_memfd_arg arg = {
+		.pos = htonl(*string_pos),
+		.len = htonl(string_len),
+	};
+	ssize_t written;
+
+	written = pwrite(mo->argvfd, string, string_len, *string_pos);
+	if (written < 0) {
+		fprintf(stderr, "%s: memfd argv write: %s\n",
+			mo->msgtag, strerror(errno));
+		return -1;
+	}
+	if (written < string_len) {
+		fprintf(stderr, "%s: memfd argv[%u] wrote %zd, expected %zd\n",
+			mo->msgtag, args->argc, written, string_len);
+		return -1;
+	}
+
+	written = pwrite(mo->argvfd, &arg, sizeof(arg), *array_pos);
+	if (written < 0) {
+		fprintf(stderr, "%s: memfd arg write: %s\n",
+			mo->msgtag, strerror(errno));
+		return -1;
+	}
+	if (written < sizeof(arg)) {
+		fprintf(stderr, "%s: memfd arg[%u] wrote %zd, expected %zd\n",
+			mo->msgtag, args->argc, written, sizeof(arg));
+		return -1;
+	}
+
+	args->argc++;
+	*string_pos += string_len;
+	*array_pos += sizeof(arg);
+
+	return 0;
+}
+
+static int mount_service_capture_args(struct mount_service *mo, int argc,
+				      char *argv[])
+{
+	struct fuse_service_memfd_argv args = {
+		.magic = htonl(FUSE_SERVICE_ARGS_MAGIC),
+	};
+	off_t array_pos = sizeof(struct fuse_service_memfd_argv);
+	off_t string_pos = array_pos +
+			(argc * sizeof(struct fuse_service_memfd_arg));
+	ssize_t written;
+	int i;
+	int ret;
+
+	if (argc < 0) {
+		fprintf(stderr, "%s: argc cannot be negative\n",
+			mo->msgtag);
+		return -1;
+	}
+
+	/*
+	 * Create the memfd in which we'll stash arguments, and set the write
+	 * pointer for the names.
+	 */
+	mo->argvfd = memfd_create("fuse service argv", MFD_CLOEXEC);
+	if (mo->argvfd < 0) {
+		fprintf(stderr, "%s: argvfd create: %s\n",
+			mo->msgtag, strerror(errno));
+		return -1;
+	}
+
+	/*
+	 * Write the alleged subtype as if it were argv[0], then write the rest
+	 * of the argv arguments.
+	 */
+	ret = mount_service_capture_arg(mo, &args, mo->subtype, &array_pos,
+					&string_pos);
+	if (ret)
+		return ret;
+
+	for (i = 1; i < argc; i++) {
+		/* skip the -t(ype) argument */
+		if (!strcmp(argv[i], "-t") && i + 1 < argc) {
+			i++;
+			continue;
+		}
+
+		ret = mount_service_capture_arg(mo, &args, argv[i],
+						&array_pos, &string_pos);
+		if (ret)
+			return ret;
+	}
+
+	/* Now write the header */
+	args.argc = htonl(args.argc);
+	written = pwrite(mo->argvfd, &args, sizeof(args), 0);
+	if (written < 0) {
+		fprintf(stderr, "%s: memfd argv write: %s\n",
+			mo->msgtag, strerror(errno));
+		return -1;
+	}
+	if (written < sizeof(args)) {
+		fprintf(stderr, "%s: memfd argv wrote %zd, expected %zd\n",
+			mo->msgtag, written, sizeof(args));
+		return -1;
+	}
+
+	return 0;
+}
+
+static ssize_t __send_fd(int sockfd, struct fuse_service_requested_file *req,
+			 size_t req_sz, int fd)
+{
+	union {
+		struct cmsghdr cmsghdr;
+		char control[CMSG_SPACE(sizeof(int))];
+	} cmsgu;
+	struct iovec iov = {
+		.iov_base = req,
+		.iov_len = req_sz,
+	};
+	struct msghdr msg = {
+		.msg_iov = &iov,
+		.msg_iovlen = 1,
+		.msg_control = cmsgu.control,
+		.msg_controllen = sizeof(cmsgu.control),
+	};
+	struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg);
+
+	memset(&cmsgu, 0, sizeof(cmsgu));
+	cmsg->cmsg_len = CMSG_LEN(sizeof(int));
+	cmsg->cmsg_level = SOL_SOCKET;
+	cmsg->cmsg_type = SCM_RIGHTS;
+
+	*((int *)CMSG_DATA(cmsg)) = fd;
+
+	return sendmsg(sockfd, &msg, MSG_EOR | MSG_NOSIGNAL);
+}
+
+static int mount_service_send_file(struct mount_service *mo,
+				   const char *path, int fd)
+{
+	struct fuse_service_requested_file *req;
+	const size_t req_sz =
+			sizeof_fuse_service_requested_file(strlen(path));
+	ssize_t written;
+	int ret = 0;
+
+	req = malloc(req_sz);
+	if (!req) {
+		fprintf(stderr, "%s: alloc send file reply: %s\n",
+			mo->msgtag, strerror(errno));
+		return -1;
+	}
+	req->p.magic = htonl(FUSE_SERVICE_OPEN_REPLY);
+	req->error = 0;
+	strcpy(req->path, path);
+
+	written = __send_fd(mo->sockfd, req, req_sz, fd);
+	if (written < 0) {
+		fprintf(stderr, "%s: send file reply: %s\n",
+			mo->msgtag, strerror(errno));
+		ret = -1;
+		goto out_req;
+	}
+	if (written < req_sz) {
+		fprintf(stderr, "%s: send file reply wrote %zd, expected %zd\n",
+			mo->msgtag, written, req_sz);
+		ret = -1;
+		goto out_req;
+	}
+
+out_req:
+	free(req);
+	return ret;
+}
+
+static ssize_t __send_packet(int sockfd, void *buf, ssize_t buflen)
+{
+	struct iovec iov = {
+		.iov_base = buf,
+		.iov_len = buflen,
+	};
+	struct msghdr msg = {
+		.msg_iov = &iov,
+		.msg_iovlen = 1,
+	};
+
+	return sendmsg(sockfd, &msg, MSG_EOR | MSG_NOSIGNAL);
+}
+
+static int mount_service_send_file_error(struct mount_service *mo, int error,
+					 const char *path)
+{
+	struct fuse_service_requested_file *req;
+	const size_t req_sz =
+			sizeof_fuse_service_requested_file(strlen(path));
+	ssize_t written;
+	int ret = 0;
+
+	req = malloc(req_sz);
+	if (!req) {
+		fprintf(stderr, "%s: alloc send file error: %s\n",
+			mo->msgtag, strerror(errno));
+		return -1;
+	}
+	req->p.magic = htonl(FUSE_SERVICE_OPEN_REPLY);
+	req->error = htonl(error);
+	strcpy(req->path, path);
+
+	written = __send_packet(mo->sockfd, req, req_sz);
+	if (written < 0) {
+		fprintf(stderr, "%s: send file error: %s\n",
+			mo->msgtag, strerror(errno));
+		ret = -1;
+		goto out_req;
+	}
+	if (written < req_sz) {
+		fprintf(stderr, "%s: send file error wrote %zd, expected %zd\n",
+			mo->msgtag, written, req_sz);
+		ret = -1;
+		goto out_req;
+	}
+
+out_req:
+	free(req);
+	return ret;
+}
+
+static int mount_service_send_required_files(struct mount_service *mo,
+					     const char *fusedev)
+{
+	int ret;
+
+	mo->fusedevfd = open(fusedev, O_RDWR | O_CLOEXEC);
+	if (mo->fusedevfd < 0) {
+		fprintf(stderr, "%s: %s: %s\n",
+			mo->msgtag, fusedev, strerror(errno));
+		return -1;
+	}
+
+	ret = mount_service_send_file(mo, FUSE_SERVICE_ARGV, mo->argvfd);
+	if (ret)
+		goto out_fusedevfd;
+
+	return mount_service_send_file(mo, FUSE_SERVICE_FUSEDEV,
+				       mo->fusedevfd);
+
+out_fusedevfd:
+	close(mo->fusedevfd);
+	mo->fusedevfd = -1;
+	return ret;
+}
+
+static int mount_service_receive_command(struct mount_service *mo,
+					 struct fuse_service_packet **commandp)
+{
+	struct iovec iov = {
+	};
+	struct msghdr msg = {
+		.msg_iov = &iov,
+		.msg_iovlen = 1,
+	};
+	struct fuse_service_packet *command;
+	ssize_t size;
+
+	size = recvmsg(mo->sockfd, &msg, MSG_PEEK | MSG_TRUNC);
+	if (size < 0) {
+		fprintf(stderr, "%s: peek service command: %s\n",
+			mo->msgtag, strerror(errno));
+		return -1;
+	}
+	if (size == 0) {
+		/* fuse server probably exited early */
+		fprintf(stderr, "%s: fuse server exited without saying goodbye!\n",
+			mo->msgtag);
+		return -1;
+	}
+	if (size < sizeof(struct fuse_service_packet)) {
+		fprintf(stderr, "%s: wrong command packet size %zd, expected at least %zd\n",
+			mo->msgtag, size, sizeof(struct fuse_service_packet));
+		return -1;
+	}
+
+	command = calloc(1, size + 1);
+	if (!command) {
+		fprintf(stderr, "%s: alloc service command: %s\n",
+			mo->msgtag, strerror(errno));
+		return -1;
+	}
+	iov.iov_base = command;
+	iov.iov_len = size;
+
+	size = recvmsg(mo->sockfd, &msg, MSG_TRUNC);
+	if (size < 0) {
+		fprintf(stderr, "%s: receive service command: %s\n",
+			mo->msgtag, strerror(errno));
+		free(command);
+		return -1;
+	}
+	if (size != iov.iov_len) {
+		fprintf(stderr, "%s: wrong service command size %zd, expected %zd\n",
+			mo->msgtag,
+			size, iov.iov_len);
+		free(command);
+		return -1;
+	}
+
+	*commandp = command;
+	return 0;
+}
+
+static int mount_service_send_reply(struct mount_service *mo, int error)
+{
+	struct fuse_service_simple_reply reply = {
+		.p.magic = htonl(FUSE_SERVICE_SIMPLE_REPLY),
+		.error = htonl(error),
+	};
+	struct iovec iov = {
+		.iov_base = &reply,
+		.iov_len = sizeof(reply),
+	};
+	struct msghdr msg = {
+		.msg_iov = &iov,
+		.msg_iovlen = 1,
+	};
+	ssize_t size;
+
+	size = sendmsg(mo->sockfd, &msg, MSG_EOR | MSG_NOSIGNAL);
+	if (size < 0) {
+		fprintf(stderr, "%s: send service reply: %s\n",
+			mo->msgtag, strerror(errno));
+		return -1;
+	}
+
+	return 0;
+}
+
+static int prepare_bdev(struct mount_service *mo,
+			struct fuse_service_open_command *oc, int fd)
+{
+	struct stat statbuf;
+	int block_size;
+	int ret;
+
+	ret = fstat(fd, &statbuf);
+	if (ret) {
+		int error = errno;
+
+		fprintf(stderr, "%s: %s: %s\n",
+			mo->msgtag, oc->path, strerror(error));
+		return -error;
+	}
+
+	if (!S_ISBLK(statbuf.st_mode)) {
+		fprintf(stderr, "%s: %s: %s\n",
+			mo->msgtag, oc->path, strerror(ENOTBLK));
+		return -ENOTBLK;
+	}
+
+	if (!oc->block_size)
+		return 0;
+	block_size = ntohl(oc->block_size);
+
+	ret = ioctl(fd, BLKBSZSET, &block_size);
+	if (ret) {
+		int error = errno;
+
+		fprintf(stderr, "%s: %s: %s\n",
+			mo->msgtag, oc->path, strerror(error));
+		return -error;
+	}
+
+	return 0;
+}
+
+static int mount_service_handle_open_path(struct mount_service *mo,
+					  mode_t expected_fmt,
+					  struct fuse_service_packet *p)
+{
+	struct fuse_service_open_command *oc =
+			container_of(p, struct fuse_service_open_command, p);
+	uint32_t request_flags = ntohl(oc->request_flags);
+	int ret;
+	int fd;
+
+	if (request_flags & ~FUSE_SERVICE_OPEN_FLAGS)
+		return mount_service_send_file_error(mo, EINVAL, oc->path);
+
+	fd = open(oc->path, ntohl(oc->open_flags), ntohl(oc->create_mode));
+	if (fd < 0) {
+		int error = errno;
+
+		/*
+		 * Don't print a busy device error report because the
+		 * filesystem might decide to retry.
+		 */
+		if (error != EBUSY)
+			fprintf(stderr, "%s: %s: %s\n",
+				mo->msgtag, oc->path, strerror(error));
+		return mount_service_send_file_error(mo, error, oc->path);
+	}
+
+	if (S_ISBLK(expected_fmt)) {
+		ret = prepare_bdev(mo, oc, fd);
+		if (ret < 0) {
+			close(fd);
+			return mount_service_send_file_error(mo, -ret,
+							     oc->path);
+		}
+	}
+
+	ret = mount_service_send_file(mo, oc->path, fd);
+	close(fd);
+	return ret;
+}
+
+static int mount_service_handle_open_cmd(struct mount_service *mo,
+					 struct fuse_service_packet *p)
+{
+	return mount_service_handle_open_path(mo, 0, p);
+}
+
+static int mount_service_handle_open_bdev_cmd(struct mount_service *mo,
+					      struct fuse_service_packet *p)
+{
+	return mount_service_handle_open_path(mo, S_IFBLK, p);
+}
+
+static int mount_service_handle_fsopen_cmd(struct mount_service *mo,
+					   const struct fuse_service_packet *p)
+{
+	struct fuse_service_string_command *oc =
+			container_of(p, struct fuse_service_string_command, p);
+
+	if (mo->fstype) {
+		fprintf(stderr, "%s: fstype respecified!\n",
+			mo->msgtag);
+		return mount_service_send_reply(mo, EINVAL);
+	}
+
+	mo->fstype = strdup(oc->value);
+	if (!mo->fstype) {
+		int error = errno;
+
+		fprintf(stderr, "%s: alloc fstype string: %s\n",
+			mo->msgtag, strerror(error));
+		return mount_service_send_reply(mo, error);
+	}
+
+	return mount_service_send_reply(mo, 0);
+}
+
+static int mount_service_handle_source_cmd(struct mount_service *mo,
+					   const struct fuse_service_packet *p)
+{
+	struct fuse_service_string_command *oc =
+			container_of(p, struct fuse_service_string_command, p);
+
+	if (mo->source) {
+		fprintf(stderr, "%s: source respecified!\n",
+			mo->msgtag);
+		return mount_service_send_reply(mo, EINVAL);
+	}
+
+	mo->source = strdup(oc->value);
+	if (!mo->source) {
+		int error = errno;
+
+		fprintf(stderr, "%s: alloc source string: %s\n",
+			mo->msgtag, strerror(error));
+		return mount_service_send_reply(mo, error);
+	}
+
+	return mount_service_send_reply(mo, 0);
+}
+
+static int mount_service_handle_mntopts_cmd(struct mount_service *mo,
+					    const struct fuse_service_packet *p)
+{
+	struct fuse_service_string_command *oc =
+			container_of(p, struct fuse_service_string_command, p);
+
+	if (mo->mntopts) {
+		fprintf(stderr, "%s: mount options respecified!\n",
+			mo->msgtag);
+		return mount_service_send_reply(mo, EINVAL);
+	}
+
+	mo->mntopts = strdup(oc->value);
+	if (!mo->mntopts) {
+		int error = errno;
+
+		fprintf(stderr, "%s: alloc mount options string: %s\n",
+			mo->msgtag, strerror(error));
+		return mount_service_send_reply(mo, error);
+	}
+
+	return mount_service_send_reply(mo, 0);
+}
+
+static int mount_service_handle_mountpoint_cmd(struct mount_service *mo,
+					       const struct fuse_service_packet *p)
+{
+	struct fuse_service_string_command *oc =
+			container_of(p, struct fuse_service_string_command, p);
+	int ret;
+
+	if (mo->mountpoint) {
+		fprintf(stderr, "%s: mount point respecified!\n",
+			mo->msgtag);
+		return mount_service_send_reply(mo, EINVAL);
+	}
+
+#ifdef O_PATH
+	mo->mountfd = open(oc->value, O_PATH);
+	if (mo->mountfd < 0) {
+		int error = errno;
+
+		fprintf(stderr, "%s: %s: %s\n",
+			mo->msgtag, oc->value, strerror(error));
+		return mount_service_send_reply(mo, error);
+	}
+#else
+	mo->mountfd = -1;
+#endif
+
+	mo->mountpoint = strdup(oc->value);
+	if (!mo->mountpoint) {
+		int error = errno;
+
+		fprintf(stderr, "%s: alloc mount point string: %s\n",
+			mo->msgtag, strerror(error));
+		return mount_service_send_reply(mo, error);
+	}
+	mo->real_mountpoint = mo->mountpoint;
+
+	ret = chdir(oc->value);
+	if (ret) {
+		if (errno != ENOTDIR) {
+			int error = errno;
+
+			fprintf(stderr, "%s: %s: %s\n",
+				mo->msgtag, oc->value, strerror(error));
+			return mount_service_send_reply(mo, error);
+		}
+
+		/* not a directory */
+	} else {
+		/*
+		 * Now that we're sitting on the mountpoint directory, we can
+		 * pass "." to mount() and avoid races with directory tree
+		 * mutations.
+		 */
+		mo->real_mountpoint = ".";
+	}
+
+	mo->msgtag = mo->mountpoint;
+	return mount_service_send_reply(mo, 0);
+}
+
+static inline int format_libfuse_mntopts(char *buf, size_t bufsz,
+					 const struct mount_service *mo,
+					 const struct stat *statbuf)
+{
+	if (mo->mntopts)
+		return snprintf(buf, bufsz,
+				"%s,fd=%i,rootmode=%o,user_id=%u,group_id=%u",
+				mo->mntopts, mo->fusedevfd,
+				statbuf->st_mode & S_IFMT,
+				getuid(), getgid());
+
+	return snprintf(buf, bufsz,
+			"fd=%i,rootmode=%o,user_id=%u,group_id=%u",
+			mo->fusedevfd, statbuf->st_mode & S_IFMT,
+			getuid(), getgid());
+}
+
+static int mount_service_regular_mount(struct mount_service *mo,
+				       struct fuse_service_mount_command *oc,
+				       struct stat *stbuf)
+{
+	char *realmopts;
+	int ret;
+
+	/* Compute the amount of buffer space needed for the mount options */
+	ret = format_libfuse_mntopts(NULL, 0, mo, stbuf);
+	if (ret < 0) {
+		int error = errno;
+
+		fprintf(stderr, "%s: mount option preformatting: %s\n",
+			mo->msgtag, strerror(error));
+		return mount_service_send_reply(mo, error);
+	}
+
+	realmopts = malloc(ret + 1);
+	if (!realmopts) {
+		int error = errno;
+
+		fprintf(stderr, "%s: alloc real mount options string: %s\n",
+			mo->msgtag, strerror(error));
+		return mount_service_send_reply(mo, error);
+	}
+
+	ret = format_libfuse_mntopts(realmopts, ret + 1, mo, stbuf);
+	if (ret < 0) {
+		int error = errno;
+
+		free(realmopts);
+		fprintf(stderr, "%s: mount options formatting: %s\n",
+			mo->msgtag, strerror(error));
+		return mount_service_send_reply(mo, error);
+	}
+
+	ret = mount(mo->source, mo->real_mountpoint, mo->fstype,
+		    ntohl(oc->ms_flags), realmopts);
+	free(realmopts);
+	if (ret) {
+		int error = errno;
+
+		fprintf(stderr, "%s: mount: %s\n",
+			mo->msgtag, strerror(error));
+		return mount_service_send_reply(mo, error);
+	}
+
+	return mount_service_send_reply(mo, 0);
+}
+
+static int mount_service_handle_mount_cmd(struct mount_service *mo,
+					  struct fuse_service_packet *p)
+{
+	struct stat stbuf;
+	struct fuse_service_mount_command *oc =
+			container_of(p, struct fuse_service_mount_command, p);
+	int ret;
+
+	if (!mo->fstype) {
+		fprintf(stderr, "%s: missing mount type parameter\n",
+			mo->msgtag);
+		return mount_service_send_reply(mo, EINVAL);
+	}
+
+	if (!mo->source) {
+		fprintf(stderr, "%s: missing mount source parameter\n",
+			mo->msgtag);
+		return mount_service_send_reply(mo, EINVAL);
+	}
+
+	if (!mo->mountpoint) {
+		fprintf(stderr, "%s: missing mount point parameter\n",
+			mo->msgtag);
+		return mount_service_send_reply(mo, EINVAL);
+	}
+
+	/*
+	 * Make sure we can access the mountpoint and that it's either a
+	 * directory or a regular file.  Linux can handle mounting atop special
+	 * files, but we don't care to do such crazy things.
+	 */
+	if (mo->mountfd >= 0)
+		ret = fstat(mo->mountfd, &stbuf);
+	else
+		ret = stat(mo->mountpoint, &stbuf);
+	if (ret < 0) {
+		int error = errno;
+
+		fprintf(stderr, "%s: %s: %s\n",
+			mo->msgtag, mo->mountpoint, strerror(error));
+		return mount_service_send_reply(mo, error);
+	}
+
+	if (!S_ISDIR(stbuf.st_mode) && !S_ISREG(stbuf.st_mode)) {
+		fprintf(stderr, "%s: %s: Must be a regular file or directory\n",
+			mo->msgtag, mo->mountpoint);
+		return mount_service_send_reply(mo, EACCES);
+	}
+
+	return mount_service_regular_mount(mo, oc, &stbuf);
+}
+
+static int mount_service_handle_bye_cmd(struct mount_service *mo,
+					struct fuse_service_packet *p)
+{
+	struct fuse_service_bye_command *bc =
+			container_of(p, struct fuse_service_bye_command, p);
+	int ret = ntohl(bc->exitcode);
+
+	if (ret)
+		fprintf(stderr, "%s: fuse server failed mount, check dmesg for details.\n",
+			mo->msgtag);
+
+	return ret;
+}
+
+static void mount_service_destroy(struct mount_service *mo)
+{
+	close(mo->mountfd);
+	close(mo->fusedevfd);
+	close(mo->argvfd);
+	shutdown(mo->sockfd, SHUT_RDWR);
+	close(mo->sockfd);
+
+	free(mo->source);
+	free(mo->mountpoint);
+	free(mo->mntopts);
+	free(mo->fstype);
+
+	memset(mo, 0, sizeof(*mo));
+	mo->sockfd = -1;
+	mo->argvfd = -1;
+	mo->fusedevfd = -1;
+	mo->mountfd = -1;
+}
+
+int mount_service_main(int argc, char *argv[])
+{
+	const char *fusedev = getenv(FUSE_KERN_DEVICE_ENV) ?: FUSE_DEV;
+	struct mount_service mo = { };
+	bool running = true;
+	int ret;
+
+	if (argc < 3 || !strcmp(argv[1], "--help")) {
+		printf("Usage: %s source mountpoint -t type [-o options]\n",
+				argv[0]);
+		return EXIT_FAILURE;
+	}
+
+	if (argc > 0 && argv[0])
+		mo.msgtag = argv[0];
+	else
+		mo.msgtag = "mount.service";
+
+	ret = mount_service_init(&mo, argc, argv);
+	if (ret)
+		return EXIT_FAILURE;
+
+	ret = mount_service_connect(&mo);
+	if (ret) {
+		ret = EXIT_FAILURE;
+		goto out;
+	}
+
+	ret = mount_service_send_hello(&mo);
+	if (ret) {
+		ret = EXIT_FAILURE;
+		goto out;
+	}
+
+	ret = mount_service_capture_args(&mo, argc, argv);
+	if (ret) {
+		ret = EXIT_FAILURE;
+		goto out;
+	}
+
+	ret = mount_service_send_required_files(&mo, fusedev);
+	if (ret) {
+		ret = EXIT_FAILURE;
+		goto out;
+	}
+
+	while (running) {
+		struct fuse_service_packet *p = NULL;
+
+		ret = mount_service_receive_command(&mo, &p);
+		if (ret) {
+			ret = EXIT_FAILURE;
+			goto out;
+		}
+
+		switch (ntohl(p->magic)) {
+		case FUSE_SERVICE_OPEN_CMD:
+			ret = mount_service_handle_open_cmd(&mo, p);
+			break;
+		case FUSE_SERVICE_OPEN_BDEV_CMD:
+			ret = mount_service_handle_open_bdev_cmd(&mo, p);
+			break;
+		case FUSE_SERVICE_FSOPEN_CMD:
+			ret = mount_service_handle_fsopen_cmd(&mo, p);
+			break;
+		case FUSE_SERVICE_SOURCE_CMD:
+			ret = mount_service_handle_source_cmd(&mo, p);
+			break;
+		case FUSE_SERVICE_MNTOPTS_CMD:
+			ret = mount_service_handle_mntopts_cmd(&mo, p);
+			break;
+		case FUSE_SERVICE_MNTPT_CMD:
+			ret = mount_service_handle_mountpoint_cmd(&mo, p);
+			break;
+		case FUSE_SERVICE_MOUNT_CMD:
+			ret = mount_service_handle_mount_cmd(&mo, p);
+			break;
+		case FUSE_SERVICE_BYE_CMD:
+			ret = mount_service_handle_bye_cmd(&mo, p);
+			free(p);
+			goto out;
+		default:
+			fprintf(stderr, "%s: unrecognized packet 0x%x\n",
+				mo.msgtag, ntohl(p->magic));
+			ret = EXIT_FAILURE;
+			break;
+		}
+		free(p);
+
+		if (ret) {
+			ret = EXIT_FAILURE;
+			goto out;
+		}
+	}
+
+	ret = EXIT_SUCCESS;
+out:
+	mount_service_destroy(&mo);
+	return ret;
+}
