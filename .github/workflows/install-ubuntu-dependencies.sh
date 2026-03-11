@@ -70,7 +70,9 @@ install_full() {
         meson \
         ninja-build \
         python3 \
-        python3-pip
+        python3-pip \
+        libsystemd-dev \
+        systemd-dev
 
     echo "Installing Python test dependencies..."
     pip install -r requirements.txt
@@ -104,7 +106,9 @@ install_abicheck() {
         meson \
         ninja-build \
         python3 \
-        python3-pip
+        python3-pip \
+        libsystemd-dev \
+        systemd-dev
 }
 
 install_codeql() {
@@ -115,7 +119,9 @@ install_codeql() {
         ninja-build \
         python3-pytest \
         liburing-dev \
-        libnuma-dev
+        libnuma-dev \
+        libsystemd-dev \
+        systemd-dev
 }
 
 install_cppcheck() {
