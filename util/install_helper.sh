@@ -31,6 +31,11 @@ if $useroot; then
     chown root:root "${DESTDIR}${bindir}/fusermount3"
     chmod u+s "${DESTDIR}${bindir}/fusermount3"
 
+    if [ -x "${DESTDIR}${bindir}/fuservicemount3" ]; then
+        chown root:root "${DESTDIR}${bindir}/fuservicemount3"
+        chmod u+s "${DESTDIR}${bindir}/fuservicemount3"
+    fi
+
     if test ! -e "${DESTDIR}/dev/fuse"; then
         mkdir -p "${DESTDIR}/dev"
         mknod "${DESTDIR}/dev/fuse" -m 0666 c 10 229
