@@ -15,6 +15,7 @@
 #include "fuse_misc.h"
 #include "fuse_opt.h"
 #include "fuse_lowlevel.h"
+#include "fuse_service.h"
 #include "mount_util.h"
 
 #include <stdio.h>
@@ -357,7 +358,8 @@ int fuse_daemonize(int foreground)
 	return 0;
 }
 
-int fuse_main_real_versioned(int argc, char *argv[],
+int fuse_service_main_real_versioned(struct fuse_service *service,
+			     int argc, char *argv[],
 			     const struct fuse_operations *op, size_t op_size,
 			     struct libfuse_version *version, void *user_data)
 {
@@ -367,8 +369,15 @@ int fuse_main_real_versioned(int argc, char *argv[],
 	int res;
 	struct fuse_loop_config *loop_config = NULL;
 
-	if (fuse_parse_cmdline(&args, &opts) != 0)
-		return 1;
+	if (service) {
+		if (fuse_service_parse_cmdline_opts(&args, &opts) != 0) {
+			res = 1;
+			goto out0;
+		}
+	} else {
+		if (fuse_parse_cmdline(&args, &opts) != 0)
+			return 1;
+	}
 
 	if (opts.show_version) {
 		printf("FUSE library version %s\n", PACKAGE_VERSION);
@@ -405,9 +414,17 @@ int fuse_main_real_versioned(int argc, char *argv[],
 		goto out1;
 	}
 
-	if (fuse_mount(fuse,opts.mountpoint) != 0) {
-		res = 4;
-		goto out2;
+	if (service) {
+		if (fuse_service_session_mount(service, fuse_get_session(fuse),
+					       0, &opts) != 0) {
+			res = 4;
+			goto out2;
+		}
+	} else {
+		if (fuse_mount(fuse, opts.mountpoint) != 0) {
+			res = 4;
+			goto out2;
+		}
 	}
 
 	if (fuse_daemonize(opts.foreground) != 0) {
@@ -421,9 +438,14 @@ int fuse_main_real_versioned(int argc, char *argv[],
 		goto out3;
 	}
 
-	if (opts.singlethread)
+	if (opts.singlethread) {
+		if (service) {
+			fuse_service_send_goodbye(service, 0);
+			fuse_service_release(service);
+		}
+
 		res = fuse_loop(fuse);
-	else {
+	} else {
 		loop_config = fuse_loop_cfg_create();
 		if (loop_config == NULL) {
 			res = 7;
@@ -434,6 +456,12 @@ int fuse_main_real_versioned(int argc, char *argv[],
 
 		fuse_loop_cfg_set_idle_threads(loop_config, opts.max_idle_threads);
 		fuse_loop_cfg_set_max_threads(loop_config, opts.max_threads);
+
+		if (service) {
+			fuse_service_send_goodbye(service, 0);
+			fuse_service_release(service);
+		}
+
 		res = fuse_loop_mt(fuse, loop_config);
 	}
 	if (res)
@@ -448,7 +476,20 @@ out1:
 	fuse_loop_cfg_destroy(loop_config);
 	free(opts.mountpoint);
 	fuse_opt_free_args(&args);
+out0:
+	if (service) {
+		fuse_service_send_goodbye(service, res);
+		fuse_service_release(service);
+	}
 	return res;
+}
+
+int fuse_main_real_versioned(int argc, char *argv[],
+			     const struct fuse_operations *op, size_t op_size,
+			     struct libfuse_version *version, void *user_data)
+{
+	return fuse_service_main_real_versioned(NULL, argc, argv, op, op_size,
+						version, user_data);
 }
 
 /* Not symboled, as not part of the official API */
