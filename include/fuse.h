@@ -1008,6 +1008,37 @@ static inline int fuse_main_fn(int argc, char *argv[],
 #define fuse_main(argc, argv, op, user_data) \
 	fuse_main_fn(argc, argv, op, user_data)
 
+struct fuse_service;
+int fuse_service_main_real_versioned(struct fuse_service *service,
+				     int argc, char *argv[],
+				     const struct fuse_operations *op,
+				     size_t op_size,
+				     struct libfuse_version *version,
+				     void *user_data);
+
+/**
+ * Same as fuse_service_main_fn, but takes its information from the mount
+ * service context.
+ */
+static inline int fuse_service_main_fn(struct fuse_service *service,
+				       int argc, char *argv[],
+				       const struct fuse_operations *op,
+				       void *user_data)
+{
+	struct libfuse_version version = {
+		.major  = FUSE_MAJOR_VERSION,
+		.minor  = FUSE_MINOR_VERSION,
+		.hotfix = FUSE_HOTFIX_VERSION,
+		.padding = 0
+	};
+
+	return fuse_service_main_real_versioned(service, argc, argv, op,
+						sizeof(*(op)), &version,
+						user_data);
+}
+#define fuse_service_main(s, argc, argv, op, user_data) \
+	fuse_service_main_fn(s, argc, argv, op, user_data)
+
 /* ----------------------------------------------------------- *
  * More detailed API					       *
  * ----------------------------------------------------------- */
