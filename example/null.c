@@ -17,15 +17,24 @@
  *
  *     gcc -Wall null.c `pkg-config fuse3 --cflags --libs` -o null
  *
+ * Change the ExecStart line in nullfile@.service:
+ *
+ *     ExecStart=/path/to/nullfile
+ *
+ * to point to the actual path of the nullfile binary.
+ *
+ * Finally, install the nullfile@.service and nullfile.socket files to the
+ * systemd service directory, usually /run/systemd/system.
+ *
  * ## Source code ##
  * \include passthrough_fh.c
  */
 
-
-#define FUSE_USE_VERSION 31
+#define FUSE_USE_VERSION FUSE_MAKE_VERSION(3, 19)
 
 #include <fuse.h>
 #include <fuse_lowlevel.h>
+#include <fuse_service.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -117,6 +126,26 @@ int main(int argc, char *argv[])
 	struct fuse_args args = FUSE_ARGS_INIT(argc, argv);
 	struct fuse_cmdline_opts opts;
 	struct stat stbuf;
+	struct fuse_service *service = NULL;
+	int ret;
+
+	if (fuse_service_accept(&service) != 0)
+		return 1;
+
+	if (fuse_service_accepted(service)) {
+		if (fuse_service_append_args(service, &args) != 0)
+			return 1;
+		if (fuse_service_finish_file_requests(service) != 0)
+			return 1;
+
+		fuse_service_expect_mount_mode(service, S_IFREG);
+
+		ret = fuse_service_main(service, args.argc, args.argv,
+					&null_oper, NULL);
+
+		fuse_opt_free_args(&args);
+		return fuse_service_exit(ret);
+	}
 
 	if (fuse_parse_cmdline(&args, &opts) != 0)
 		return 1;
