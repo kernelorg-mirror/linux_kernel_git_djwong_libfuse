@@ -1224,6 +1224,30 @@ fail_mount:
 # define mount_service_fsopen_mount(...)	(-2)
 #endif
 
+static int check_nonroot_file_access(const struct mount_service *mo)
+{
+	char buf[32];
+	char *mntpt;
+	int fd;
+
+	if (mo->mountfd >= 0) {
+		snprintf(buf, sizeof(buf), "/dev/fd/%d", mo->mountfd);
+		mntpt = buf;
+	} else {
+		mntpt = mo->mountpoint;
+	}
+
+	fd = open(mntpt, O_WRONLY);
+	if (fd < 0) {
+		fprintf(stderr, "%s: user has no write access to mountpoint %s\n",
+			mo->msgtag, mo->mountpoint);
+		return -1;
+	}
+
+	close(fd);
+	return 0;
+}
+
 static int mount_service_handle_mount_cmd(struct mount_service *mo,
 					  struct fuse_service_packet *p)
 {
@@ -1296,6 +1320,44 @@ static int mount_service_handle_mount_cmd(struct mount_service *mo,
 		fprintf(stderr, "%s: %s: Weird expected format 0%o\n",
 			mo->msgtag, mo->mountpoint, ntohs(oc->expected_fmt));
 		return mount_service_send_reply(mo, EINVAL);
+	}
+
+	/*
+	 * fuse.conf can limit the number of unprivileged fuse mounts.
+	 * For unprivileged mounts (via setuid) we also require write access
+	 * to the mountpoint, and we'll only accept certain underlying
+	 * filesystems.
+	 */
+	if (getuid() != 0) {
+		struct statfs fs_buf;
+
+		ret = check_nonroot_mount_count(mo->msgtag);
+		if (ret)
+			return mount_service_send_reply(mo, ENOMEM);
+
+		ret = fstatfs(mo->mountfd, &fs_buf);
+		if (ret) {
+			int error = errno;
+
+			fprintf(stderr, "%s: %s: %s\n",
+				mo->msgtag, mo->mountpoint, strerror(error));
+			return mount_service_send_reply(mo, error);
+		}
+
+		drop_privs();
+		if (S_ISDIR(stbuf.st_mode))
+			ret = check_nonroot_dir_access(mo->msgtag,
+						       mo->mountpoint,
+						       mo->real_mountpoint,
+						       &stbuf);
+		else
+			ret = check_nonroot_file_access(mo);
+		if (!ret)
+			ret = check_nonroot_fstype(mo->msgtag, &fs_buf);
+		restore_privs();
+
+		if (ret)
+			return mount_service_send_reply(mo, EPERM);
 	}
 
 	if (mo->fsopenfd >= 0) {
