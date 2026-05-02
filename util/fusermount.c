@@ -743,7 +743,8 @@ static int process_generic_option(const char *opt, unsigned int len,
 	if (opt_eq(opt, len, "default_permissions") ||
 	    opt_eq(opt, len, "allow_other") ||
 	    begins_with(opt, "max_read=") ||
-	    begins_with(opt, "blksize=")) {
+	    begins_with(opt, "blksize=") ||
+	    begins_with(opt, "root_nodeid=")) {
 		memcpy(*dest, opt, len);
 		*dest += len;
 		**dest = ',';
