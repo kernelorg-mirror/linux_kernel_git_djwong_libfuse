@@ -2767,6 +2767,19 @@ int fuse_lowlevel_disable_fsreclaim(struct fuse_session *se, int val);
  */
 int fuse_lowlevel_add_iomap(int fd);
 
+/**
+ * Set the block size of an open iomap backing device.
+ * iomap.
+ *
+ * @param se the session object
+ * @param dev_index device index returned by fuse_lowlevel_iomap_device_add
+ * @param blocksize block size in bytes
+ * @return 0 on success, or negative errno on failure
+ */
+int fuse_lowlevel_iomap_backing_set_blocksize(struct fuse_session *se,
+					      unsigned int dev_index,
+					      unsigned int blocksize);
+
 #ifdef __cplusplus
 }
 #endif

@@ -274,6 +274,7 @@ FUSE_3.99 {
 		fuse_loopdev_setup;
 		fuse_lowlevel_add_iomap;
 		fuse_service_configure_iomap;
+		fuse_lowlevel_iomap_backing_set_blocksize;
 } FUSE_3.19;
 
 # Local Variables:
