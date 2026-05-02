@@ -1234,6 +1234,10 @@ static inline bool fuse_iomap_need_write_allocate(unsigned int opflags,
 #define FUSE_IFLAG_DAX			(1U << 0)
 /* exclusive attr mode */
 #define FUSE_IFLAG_EXCLUSIVE		(1U << 1)
+/* use iomap for this inode */
+#define __FUSE_IFLAG_IOMAP		(1U << 2)
+#define FUSE_IFLAG_IOMAP		(FUSE_IFLAG_EXCLUSIVE | \
+					 __FUSE_IFLAG_IOMAP)
 
 /* ----------------------------------------------------------- *
  * Compatibility stuff					       *
