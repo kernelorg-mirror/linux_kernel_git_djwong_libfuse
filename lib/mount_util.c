@@ -71,6 +71,9 @@
 #ifndef MS_STRICTATIME
 #define MS_STRICTATIME 0
 #endif
+#ifndef MS_LAZYTIME
+#define MS_LAZYTIME 0
+#endif
 
 #endif /* BSD */
 
@@ -129,10 +132,13 @@ const struct mount_flags mount_flags[] = {
 {"noatime",      MS_NOATIME,       1,  1,    0,        MOUNT_ATTR_NOATIME},
 {"nodiratime",   MS_NODIRATIME,    1,  1,    0,        MOUNT_ATTR_NODIRATIME},
 {"norelatime",   MS_RELATIME,      0,  1,    0,        MOUNT_ATTR_RELATIME},
+{"strictatime",  MS_STRICTATIME,   1,  1,    0,        MOUNT_ATTR_STRICTATIME},
 {"nostrictatime", MS_STRICTATIME,  0,  1,    0,        MOUNT_ATTR_STRICTATIME},
 {"symfollow",    MS_NOSYMFOLLOW,   0,  1,    0,        MOUNT_ATTR_NOSYMFOLLOW},
 {"nosymfollow",  MS_NOSYMFOLLOW,   1,  1,    0,        MOUNT_ATTR_NOSYMFOLLOW},
 {"dirsync",      MS_DIRSYNC,       1,  1,    1,        0},
+{"lazytime",     MS_LAZYTIME,      1,  1,    1,        0},
+{"nolazytime",   MS_LAZYTIME,      0,  1,    1,        0},
 {NULL,           0,                0,  0,    0,        0}
 };
 
