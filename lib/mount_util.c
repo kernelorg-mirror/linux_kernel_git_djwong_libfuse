@@ -123,10 +123,13 @@ const struct mount_flags mount_flags[] = {
 {"noatime",      MS_NOATIME,       1,  1,    MOUNT_ATTR_NOATIME},    /* fsmount  */
 {"nodiratime",   MS_NODIRATIME,    1,  1,    MOUNT_ATTR_NODIRATIME}, /* fsmount  */
 {"norelatime",   MS_RELATIME,      0,  1,    MOUNT_ATTR_RELATIME},   /* fsmount  */
+{"strictatime",  MS_STRICTATIME,   1,  1,    MOUNT_ATTR_STRICTATIME},/* fsmount */
 {"nostrictatime", MS_STRICTATIME,  0,  1,    MOUNT_ATTR_STRICTATIME},/* fsmount  */
 {"symfollow",    MS_NOSYMFOLLOW,   0,  1,    MOUNT_ATTR_NOSYMFOLLOW},/* fsmount  */
 {"nosymfollow",  MS_NOSYMFOLLOW,   1,  1,    MOUNT_ATTR_NOSYMFOLLOW},/* fsmount  */
 {"dirsync",      MS_DIRSYNC,       1,  1,    0},                      /* fsconfig */
+{"lazytime",     MS_LAZYTIME,      1,  1,    0},                     /* fsconfig */
+{"nolazytime",   MS_LAZYTIME,      0,  1,    0},                     /* fsconfig */
 {NULL,           0,                0,  0,    0}
 };
 
