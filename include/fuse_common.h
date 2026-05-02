@@ -1194,11 +1194,15 @@ int fuse_convert_to_conn_want_ext(struct fuse_conn_info *conn);
 #define FUSE_IOMAP_OP_DONTCACHE		(1U << 10)
 #define FUSE_IOMAP_OP_WRITEBACK		(1U << 11)
 
+/* swapfile config operation */
+#define FUSE_IOMAP_OP_SWAPFILE		(1U << 31)
+
 /* file write operations */
 #define FUSE_IOMAP_OP_WRITE_MASK	(FUSE_IOMAP_OP_WRITE | \
 					 FUSE_IOMAP_OP_ZERO | \
 					 FUSE_IOMAP_OP_UNSHARE | \
-					 FUSE_IOMAP_OP_WRITEBACK)
+					 FUSE_IOMAP_OP_WRITEBACK | \
+					 FUSE_IOMAP_OP_SWAPFILE)
 
 #define FUSE_IOMAP_NULL_ADDR		(-1ULL)	/* addr is not valid */
 
@@ -1236,6 +1240,8 @@ static inline bool fuse_iomap_need_write_allocate(unsigned int opflags,
 #define FUSE_IOMAP_IOEND_APPEND		(1U << 4)
 /* is pagecache writeback */
 #define FUSE_IOMAP_IOEND_WRITEBACK	(1U << 5)
+/* swapfile deactivation */
+#define FUSE_IOMAP_IOEND_SWAPOFF	(1U << 6)
 
 /* enable fsdax */
 #define FUSE_IFLAG_DAX			(1U << 0)
