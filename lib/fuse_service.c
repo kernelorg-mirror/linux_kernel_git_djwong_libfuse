@@ -1247,3 +1247,8 @@ int fuse_service_exit(int ret)
 	 */
 	return ret != 0 ? EXIT_FAILURE : EXIT_SUCCESS;
 }
+
+uint64_t fuse_service_discover_iomap(const struct fuse_service *sf)
+{
+	return fuse_lowlevel_discover_iomap(sf->fusedevfd);
+}
