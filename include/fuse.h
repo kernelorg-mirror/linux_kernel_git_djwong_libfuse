@@ -1475,6 +1475,17 @@ int fuse_fs_iomap_device_remove(int device_id);
 int fuse_notify_poll(struct fuse_pollhandle *ph);
 
 /**
+ * Decide if we can enable iomap mode for a particular file for an upper-level
+ * fuse server.
+ *
+ * @param stbuf stat information for the file.  Not required if statxbuf is non-NULL.
+ * @param statxbuf statx information for the file.  Not required if stbuf is non-NULL.
+ * @return true if it can be enabled, false if not.
+ */
+bool fuse_fs_can_enable_iomap(const struct stat *stbuf,
+			      const struct statx *statxbuf);
+
+/**
  * Create a new fuse filesystem object
  *
  * This is usually called from the factory of a fuse module to create
