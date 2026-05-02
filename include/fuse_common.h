@@ -1163,6 +1163,10 @@ int fuse_convert_to_conn_want_ext(struct fuse_conn_info *conn);
 
 /* fuse-specific mapping type indicating that writes use the read mapping */
 #define FUSE_IOMAP_TYPE_PURE_OVERWRITE	(65535)
+/* fuse-specific mapping type saying the server has populated the cache */
+#define FUSE_IOMAP_TYPE_RETRY_CACHE	(65534)
+/* do not upsert this mapping */
+#define FUSE_IOMAP_TYPE_NOCACHE		(65533)
 
 #define FUSE_IOMAP_DEV_NULL		(0U)	/* null device cookie */
 
@@ -1204,6 +1208,14 @@ int fuse_convert_to_conn_want_ext(struct fuse_conn_info *conn);
 					 FUSE_IOMAP_OP_ZERO | \
 					 FUSE_IOMAP_OP_UNSHARE | \
 					 FUSE_IOMAP_OP_WRITEBACK | \
+					 FUSE_IOMAP_OP_SWAPFILE)
+
+/*
+ * Mapping operations that don't like caching, or where we want the server to
+ * affirm to the kernel that it actually supports doing a complex IO operation.
+ */
+#define FUSE_IOMAP_OP_NOCACHE_MASK	(FUSE_IOMAP_OP_REPORT | \
+					 FUSE_IOMAP_OP_ATOMIC | \
 					 FUSE_IOMAP_OP_SWAPFILE)
 
 #define FUSE_IOMAP_NULL_ADDR		(-1ULL)	/* addr is not valid */
@@ -1297,6 +1309,14 @@ struct fuse_iomap_config {
 	int64_t s_time_max;
 
 	int64_t s_maxbytes;	/* max file size */
+};
+
+/* invalidate to end of file */
+#define FUSE_IOMAP_INVAL_TO_EOF		(~0ULL)
+
+struct fuse_file_range {
+	uint64_t offset;	/* file offset to invalidate, bytes */
+	uint64_t length;	/* length to invalidate, bytes */
 };
 
 /* ----------------------------------------------------------- *
