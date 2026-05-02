@@ -31,6 +31,7 @@ if platform.endswith('linux')
                    output: 'service_hl.socket',
                    configuration: private_cfg)
 
+    single_file_examples += [ 'iomap_ll' ]
 endif
 
 threaded_examples = [ 'notify_inval_inode',
