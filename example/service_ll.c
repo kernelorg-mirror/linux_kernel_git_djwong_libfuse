@@ -268,7 +268,7 @@ int main(int argc, char *argv[])
 		goto err_service;
 	}
 
-	if (single_file_service_open(ll.service, ll.device))
+	if (single_file_service_open(ll.service, ll.device, 0))
 		goto err_service;
 
 	if (fuse_service_finish_file_requests(ll.service))
