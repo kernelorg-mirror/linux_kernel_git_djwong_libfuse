@@ -5652,3 +5652,15 @@ int fuse_lowlevel_add_iomap(int fd)
 
 	return ret ? -errno : 0;
 }
+
+int fuse_lowlevel_iomap_set_blocksize(struct fuse_session *se, int dev_index,
+				      unsigned int blocksize)
+{
+	struct fuse_iomap_backing_info fbi = {
+		.backing_id = dev_index,
+		.blocksize = blocksize,
+	};
+	int ret = ioctl(se->fd, FUSE_DEV_IOC_IOMAP_SET_BLOCKSIZE, &fbi);
+
+	return ret ? -errno : 0;
+}
