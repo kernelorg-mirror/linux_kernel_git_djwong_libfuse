@@ -2765,6 +2765,14 @@ void fuse_file_iomap_pure_overwrite(struct fuse_file_iomap *write,
 	write->dev = FUSE_IOMAP_DEV_NULL;
 }
 
+void fuse_file_iomap_retry_from_cache(struct fuse_file_iomap *map)
+{
+	map->addr = FUSE_IOMAP_NULL_ADDR;
+	map->type = FUSE_IOMAP_TYPE_RETRY_CACHE;
+	map->flags = 0;
+	map->dev = FUSE_IOMAP_DEV_NULL;
+}
+
 static inline void fuse_iomap_to_kernel(struct fuse_iomap_io *fmap,
 					const struct fuse_file_iomap *fimap)
 {
@@ -2800,6 +2808,9 @@ int fuse_reply_iomap_begin(fuse_req_t req, const struct fuse_file_iomap *read,
 			.dev = FUSE_IOMAP_DEV_NULL,
 		},
 	};
+
+	if (read->type == FUSE_IOMAP_TYPE_RETRY_CACHE)
+		arg.write.type = FUSE_IOMAP_TYPE_RETRY_CACHE;
 
 	fuse_iomap_to_kernel(&arg.read, read);
 	if (write)
@@ -3801,6 +3812,98 @@ int fuse_lowlevel_iomap_device_invalidate(struct fuse_session *se, int dev,
 	iov[1].iov_len = sizeof(arg);
 
 	return send_notify_iov(se, FUSE_NOTIFY_IOMAP_BACKING_INVAL, iov, 2);
+}
+
+bool fuse_file_iomap_can_cache_iomap(uint32_t opflags)
+{
+	return (opflags & FUSE_IOMAP_OP_NOCACHE_MASK) == 0;
+}
+
+static inline void set_nocache(struct fuse_iomap_io *write,
+			       const struct fuse_file_iomap *read)
+{
+	write->addr = FUSE_IOMAP_NULL_ADDR;
+	write->offset = read->offset;
+	write->length = read->length;
+	write->type = FUSE_IOMAP_TYPE_NOCACHE;
+	write->flags = 0;
+	write->dev = FUSE_IOMAP_DEV_NULL;
+}
+
+int fuse_lowlevel_iomap_upsert_mappings(struct fuse_session *se,
+					fuse_ino_t nodeid, uint64_t attr_ino,
+					const struct fuse_file_iomap *read,
+					const struct fuse_file_iomap *write)
+{
+	struct fuse_iomap_upsert_mappings_out outarg = {
+		.nodeid		= nodeid,
+		.attr_ino	= attr_ino,
+	};
+	struct iovec iov[2];
+
+	if (!se)
+		return -EINVAL;
+
+	if (!(se->conn.want_ext & FUSE_CAP_IOMAP))
+		return -ENOSYS;
+
+	if (!read && !write)
+		return 0;
+
+	if (read && !write)
+		set_nocache(&outarg.write, read);
+	else if (write && !read)
+		set_nocache(&outarg.read, write);
+
+	if (read)
+		fuse_iomap_to_kernel(&outarg.read, read);
+
+	if (write)
+		fuse_iomap_to_kernel(&outarg.write, write);
+
+	iov[1].iov_base = &outarg;
+	iov[1].iov_len = sizeof(outarg);
+
+	return send_notify_iov(se, FUSE_NOTIFY_IOMAP_UPSERT_MAPPINGS, iov, 2);
+}
+
+static inline void
+fuse_iomap_range_to_kernel(struct fuse_range *range,
+			   const struct fuse_file_range *firange)
+{
+	range->offset = firange->offset;
+	range->length = firange->length;
+}
+
+int fuse_lowlevel_iomap_inval_mappings(struct fuse_session *se,
+				       fuse_ino_t nodeid, uint64_t attr_ino,
+				       const struct fuse_file_range *read,
+				       const struct fuse_file_range *write)
+{
+	struct fuse_iomap_inval_mappings_out outarg = {
+		.nodeid		= nodeid,
+		.attr_ino	= attr_ino,
+	};
+	struct iovec iov[2];
+
+	if (!se)
+		return -EINVAL;
+
+	if (!(se->conn.want_ext & FUSE_CAP_IOMAP))
+		return -ENOSYS;
+
+	if (!read && !write)
+		return 0;
+
+	if (read)
+		fuse_iomap_range_to_kernel(&outarg.read, read);
+	if (write)
+		fuse_iomap_range_to_kernel(&outarg.write, write);
+
+	iov[1].iov_base = &outarg;
+	iov[1].iov_len = sizeof(outarg);
+
+	return send_notify_iov(se, FUSE_NOTIFY_IOMAP_INVAL_MAPPINGS, iov, 2);
 }
 
 struct fuse_retrieve_req {
