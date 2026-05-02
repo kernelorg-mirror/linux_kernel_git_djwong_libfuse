@@ -1493,6 +1493,16 @@ bool fuse_fs_can_enable_iomap(const struct stat *stbuf,
 			      const struct statx *statxbuf);
 
 /**
+ * Invalidate any pagecache for the given iomap (block) device.
+ *
+ * @param device_id device index as returned by fuse_lowlevel_iomap_device_add
+ * @param offset starting offset of the range to invalidate
+ * @param length the length of the range to invalidate
+ * @return 0 on success, or negative errno on failure
+ */
+int fuse_fs_iomap_device_invalidate(int device_id, off_t offset, off_t length);
+
+/**
  * Create a new fuse filesystem object
  *
  * This is usually called from the factory of a fuse module to create
