@@ -5570,3 +5570,10 @@ uint64_t fuse_lowlevel_discover_iomap(int fd)
 
 	return ios.flags;
 }
+
+int fuse_lowlevel_disable_fsreclaim(struct fuse_session *se, int val)
+{
+	int ret = ioctl(se->fd, FUSE_DEV_IOC_SET_NOFS, &val);
+
+	return ret ? -errno : 0;
+}
