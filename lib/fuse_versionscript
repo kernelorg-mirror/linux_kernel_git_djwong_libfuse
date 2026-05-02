@@ -279,6 +279,8 @@ FUSE_3.99 {
 		fuse_lowlevel_iomap_inval_mappings;
 		fuse_file_iomap_retry_from_cache;
 		fuse_file_iomap_can_cache_iomap;
+		fuse_fs_iomap_upsert;
+		fuse_fs_iomap_inval;
 } FUSE_3.19;
 
 # Local Variables:
