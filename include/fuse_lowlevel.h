@@ -2873,6 +2873,16 @@ int fuse_lowlevel_iomap_backing_set_blocksize(struct fuse_session *se,
 					      unsigned int dev_index,
 					      unsigned int blocksize);
 
+/**
+ * Construct a virtual iomap backing device with stripe information that points
+ * to non-virtual iomap backing devices.
+ *
+ * @param se the session object
+ * @param stripe the stripe information
+ * @return a backing fd index greater than 0, or negative errno on failure
+ */
+int fuse_lowlevel_iomap_backing_stripe_config(struct fuse_session *se,
+					      const struct fuse_backing_stripe *stripe);
 #ifdef __cplusplus
 }
 #endif
