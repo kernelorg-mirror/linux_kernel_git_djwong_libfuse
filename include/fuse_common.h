@@ -1167,6 +1167,9 @@ int fuse_convert_to_conn_want_ext(struct fuse_conn_info *conn);
 #define FUSE_IOMAP_TYPE_RETRY_CACHE	(65534)
 /* do not upsert this mapping */
 #define FUSE_IOMAP_TYPE_NOCACHE		(65533)
+/* fuse-specific mapping type meaning stripe */
+#define FUSE_IOMAP_TYPE_MAPPED_STRIPE	(65532)
+#define FUSE_IOMAP_TYPE_UNWRITTEN_STRIPE (65531)
 
 #define FUSE_IOMAP_DEV_NULL		(0U)	/* null device cookie */
 
@@ -1322,6 +1325,22 @@ struct fuse_iomap_config {
 struct fuse_file_range {
 	uint64_t offset;	/* file offset to invalidate, bytes */
 	uint64_t length;	/* length to invalidate, bytes */
+};
+
+struct fuse_backing_strip {
+	uint32_t dev;		/* device cookie */
+	uint32_t reserved;	/* zero */
+	uint64_t addr;		/* disk offset of strip, bytes */
+};
+
+#define FUSE_IOMAP_BACKING_MAX_STRIPS	(256)
+
+struct fuse_backing_stripe {
+	uint32_t nr_strips;	/* strip count */
+	uint32_t reserved;	/* zero */
+	uint64_t strip_width;	/* stripe width, bytes */
+
+	struct fuse_backing_strip strips[]; /* __counted_by(nr_strips) */
 };
 
 /* ----------------------------------------------------------- *

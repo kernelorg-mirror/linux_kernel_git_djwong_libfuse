@@ -253,6 +253,8 @@
  *    attributes
  *  - add FUSE_NOTIFY_IOMAP_{UPSERT,INVAL}_MAPPINGS so fuse servers can cache
  *    file range mappings in the kernel for iomap
+ *  - add FUSE_IOMAP_TYPE_STRIPE and FUSE_IOC_DEV_IOMAP_BACKING_STRIPE_CONFIG
+ *    so that fuse servers can tell the kernel about filesystem striping
  */
 
 #ifndef _LINUX_FUSE_H
@@ -1211,6 +1213,9 @@ struct fuse_iomap_backing_info {
 #define FUSE_DEV_IOC_IOMAP_BACKING_SET_BLOCKSIZE \
 					_IOW(FUSE_DEV_IOC_MAGIC, 102, \
 					     struct fuse_iomap_backing_info)
+#define FUSE_DEV_IOC_IOMAP_BACKING_STRIPE_CONFIG \
+					_IOW(FUSE_DEV_IOC_MAGIC, 103, \
+					     struct fuse_iomap_backing_stripe)
 
 struct fuse_lseek_in {
 	uint64_t	fh;
@@ -1507,6 +1512,20 @@ struct fuse_iomap_upsert_mappings_out {
 
 	/* write file data to here, if applicable */
 	struct fuse_iomap_io	write;
+};
+
+struct fuse_iomap_backing_strip {
+	uint32_t dev;		/* device cookie */
+	uint32_t reserved;	/* zero */
+	uint64_t addr;		/* disk offset of strip, bytes */
+};
+
+struct fuse_iomap_backing_stripe {
+	uint16_t nr_strips;	/* strip count */
+	uint8_t reserved[6];	/* zero */
+	uint64_t strip_width;	/* stripe width, bytes */
+
+	struct fuse_iomap_backing_strip strips[]; /* __counted_by(nr_strips) */
 };
 
 #endif /* _LINUX_FUSE_H */
