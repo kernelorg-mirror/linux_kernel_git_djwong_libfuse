@@ -5761,3 +5761,40 @@ int fuse_lowlevel_iomap_backing_set_blocksize(struct fuse_session *se,
 
 	return ret ? -errno : 0;
 }
+
+int fuse_lowlevel_iomap_backing_stripe_config(struct fuse_session *se,
+				      const struct fuse_backing_stripe *bstripe)
+{
+	struct fuse_iomap_backing_stripe *stripe;
+	struct fuse_iomap_backing_strip *strip;
+	const struct fuse_backing_strip *bstrip = &bstripe->strips[0];
+	const size_t bytes = sizeof(struct fuse_iomap_backing_stripe) +
+		(bstripe->nr_strips * sizeof(struct fuse_iomap_backing_strip));
+	unsigned int i;
+	int ret;
+
+	if (bstripe->reserved)
+		return -EINVAL;
+
+	stripe = calloc(1, bytes);
+	if (!stripe)
+		return -ENOMEM;
+	stripe->nr_strips = bstripe->nr_strips;
+	stripe->strip_width = bstripe->strip_width;
+
+	strip = &stripe->strips[0];
+	for (i = 0; i < bstripe->nr_strips; i++, strip++, bstrip++) {
+		strip->dev = bstrip->dev;
+		strip->addr = bstrip->addr;
+	}
+
+	ret = ioctl(se->fd, FUSE_DEV_IOC_IOMAP_BACKING_STRIPE_CONFIG, stripe);
+	if (ret < 0) {
+		ret = -errno;
+		goto out_stripe;
+	}
+
+out_stripe:
+	free(stripe);
+	return ret;
+}

@@ -279,6 +279,7 @@ FUSE_3.99 {
 		fuse_lowlevel_iomap_inval_mappings;
 		fuse_fs_iomap_upsert;
 		fuse_fs_iomap_inval;
+		fuse_lowlevel_iomap_backing_stripe_config;
 } FUSE_3.19;
 
 # Local Variables:
