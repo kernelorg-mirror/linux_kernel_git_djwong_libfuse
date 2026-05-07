@@ -32,7 +32,7 @@ if platform.endswith('linux')
                    configuration: private_cfg)
 
     single_file_examples += [ 'iomap_ll', 'iomap_inline_ll', 'iomap_ow_ll',
-                  'iomap_service_ll']
+                  'iomap_service_ll', 'iomap_stripe_ll']
 
     configure_file(input: 'iomap_service_ll.socket.in',
                    output: 'iomap_service_ll.socket',
