@@ -3629,6 +3629,7 @@ static inline void
 fuse_session_in2req(struct fuse_req *req, const struct fuse_in_header *in)
 {
 	req->unique = in->unique;
+	req->opcode = in->opcode;
 	req->ctx.uid = in->uid;
 	req->ctx.gid = in->gid;
 	req->ctx.pid = in->pid;
