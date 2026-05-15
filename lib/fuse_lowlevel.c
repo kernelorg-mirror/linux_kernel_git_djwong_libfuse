@@ -3740,18 +3740,24 @@ static inline int
 fuse_req_check_allow_root(const struct fuse_session *se, enum fuse_opcode in_op,
 			  uid_t in_uid)
 {
-	int err = EACCES;
+	if (!se->deny_others || in_uid == se->owner || in_uid == 0)
+		return 0;
 
-	if (se->deny_others && in_uid != se->owner && in_uid != 0 &&
-		 in_op != FUSE_INIT && in_op != FUSE_READ &&
-		 in_op != FUSE_WRITE && in_op != FUSE_FSYNC &&
-		 in_op != FUSE_RELEASE && in_op != FUSE_READDIR &&
-		 in_op != FUSE_FSYNCDIR && in_op != FUSE_RELEASEDIR &&
-		 in_op != FUSE_NOTIFY_REPLY &&
-		 in_op != FUSE_READDIRPLUS)
-		return err;
-
-	return 0;
+	switch (in_op) {
+	case FUSE_INIT:
+	case FUSE_READ:
+	case FUSE_WRITE:
+	case FUSE_FSYNC:
+	case FUSE_RELEASE:
+	case FUSE_READDIR:
+	case FUSE_FSYNCDIR:
+	case FUSE_RELEASEDIR:
+	case FUSE_NOTIFY_REPLY:
+	case FUSE_READDIRPLUS:
+		return 0;
+	default:
+		return EACCES;
+	}
 }
 
 static const char *opname(enum fuse_opcode opcode)
