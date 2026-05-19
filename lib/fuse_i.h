@@ -130,6 +130,10 @@ struct fuse_session {
 	 */
 	uint32_t conn_want;
 	uint64_t conn_want_ext;
+
+	/* destroy has to wait for all the open files to go away */
+	struct fuse_req *deferred_destroy_req;
+	uint64_t open_files;
 };
 
 struct fuse_chan {
