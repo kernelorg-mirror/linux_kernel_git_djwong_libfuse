@@ -60,6 +60,31 @@
 #define PARAM(inarg) (((char *)(inarg)) + sizeof(*(inarg)))
 #define OFFSET_MAX 0x7fffffffffffffffLL
 
+static void __fuse_destroy_now(struct fuse_req *req);
+
+static inline void inc_open_files(struct fuse_session *se)
+{
+	pthread_mutex_lock(&se->lock);
+	se->open_files++;
+	pthread_mutex_unlock(&se->lock);
+}
+
+static inline void dec_open_files(struct fuse_session *se)
+{
+	struct fuse_req *deferred_destroy_req = NULL;
+
+	pthread_mutex_lock(&se->lock);
+	se->open_files--;
+	if (!se->open_files) {
+		deferred_destroy_req = se->deferred_destroy_req;
+		se->deferred_destroy_req = NULL;
+	}
+	pthread_mutex_unlock(&se->lock);
+
+	if (deferred_destroy_req)
+		__fuse_destroy_now(deferred_destroy_req);
+}
+
 struct fuse_pollhandle {
 	uint64_t kh;
 	struct fuse_session *se;
@@ -352,20 +377,41 @@ static int send_reply_iov(fuse_req_t req, int error, struct iovec *iov,
 	return res;
 }
 
+static inline bool request_released_file(const struct fuse_req *req)
+{
+	switch (req->opcode) {
+	case FUSE_RELEASE:
+	case FUSE_RELEASEDIR:
+		return true;
+	default:
+		return false;
+	}
+}
+
 static int send_reply(fuse_req_t req, int error, const void *arg,
 		      size_t argsize)
 {
-	if (req->flags.is_uring)
-		return send_reply_uring(req, error, arg, argsize);
+	struct fuse_session *se = req->se;
+	const bool released = request_released_file(req);
+	int ret;
 
-	struct iovec iov[2];
-	int count = 1;
-	if (argsize) {
-		iov[1].iov_base = (void *) arg;
-		iov[1].iov_len = argsize;
-		count++;
+	if (req->flags.is_uring) {
+		ret = send_reply_uring(req, error, arg, argsize);
+	} else {
+		struct iovec iov[2];
+		int count = 1;
+		if (argsize) {
+			iov[1].iov_base = (void *) arg;
+			iov[1].iov_len = argsize;
+			count++;
+		}
+		ret = send_reply_iov(req, error, iov, count);
 	}
-	return send_reply_iov(req, error, iov, count);
+
+	/* req has been freed */
+	if (released)
+		dec_open_files(se);
+	return ret;
 }
 
 int fuse_reply_iov(fuse_req_t req, const struct iovec *iov, int count)
@@ -555,12 +601,19 @@ int fuse_reply_create(fuse_req_t req, const struct fuse_entry_param *e,
 		FUSE_COMPAT_ENTRY_OUT_SIZE : sizeof(struct fuse_entry_out);
 	struct fuse_entry_out *earg = (struct fuse_entry_out *) buf;
 	struct fuse_open_out *oarg = (struct fuse_open_out *) (buf + entrysize);
+	struct fuse_session *se = req->se;
+	int error;
 
 	memset(buf, 0, sizeof(buf));
 	fill_entry(earg, e);
 	fill_open(oarg, f);
-	return send_reply_ok(req, buf,
+	inc_open_files(se);
+	error = send_reply_ok(req, buf,
 			     entrysize + sizeof(struct fuse_open_out));
+	/* req has been freed */
+	if (error)
+		dec_open_files(se);
+	return error;
 }
 
 int fuse_reply_attr(fuse_req_t req, const struct stat *attr,
@@ -611,10 +664,17 @@ int fuse_passthrough_close(fuse_req_t req, int backing_id)
 int fuse_reply_open(fuse_req_t req, const struct fuse_file_info *f)
 {
 	struct fuse_open_out arg;
+	struct fuse_session *se = req->se;
+	int error;
 
 	memset(&arg, 0, sizeof(arg));
 	fill_open(&arg, f);
-	return send_reply_ok(req, &arg, sizeof(arg));
+	inc_open_files(se);
+	error = send_reply_ok(req, &arg, sizeof(arg));
+	/* req has been freed */
+	if (error)
+		dec_open_files(se);
+	return error;
 }
 
 static int do_fuse_reply_write(fuse_req_t req, size_t count)
@@ -3049,14 +3109,9 @@ do_init(fuse_req_t req, fuse_ino_t nodeid, const void *inarg)
 	_do_init(req, nodeid, inarg, NULL);
 }
 
-static void _do_destroy(fuse_req_t req, const fuse_ino_t nodeid,
-			const void *op_in, const void *in_payload)
+static void __fuse_destroy_now(struct fuse_req *req)
 {
 	struct fuse_session *se = req->se;
-
-	(void) nodeid;
-	(void)op_in;
-	(void)in_payload;
 
 	{
 		char *mountpoint = atomic_exchange(&se->mountpoint, NULL);
@@ -3070,6 +3125,36 @@ static void _do_destroy(fuse_req_t req, const fuse_ino_t nodeid,
 		se->op.destroy(se->userdata);
 
 	send_reply_ok(req, NULL, 0);
+}
+
+static void _do_destroy(fuse_req_t req, const fuse_ino_t nodeid,
+			const void *op_in, const void *in_payload)
+{
+	struct fuse_session *se = req->se;
+	bool destroy_now = false;
+
+	(void) nodeid;
+	(void)op_in;
+	(void)in_payload;
+
+	/*
+	 * We can't process the FUSE_DESTROY command until we're completely
+	 * done processing any other commands.  Happily, the only other
+	 * commands that the mt loop might be processing are FUSE_RELEASE and
+	 * FUSE_RELEASEDIR commands.  If there are no more open files then
+	 * respond to FUSE_DESTROY right now.  Otherwise, defer it to the last
+	 * FUSE_RELEASE* and return to the event loop.  This server might be
+	 * single-threaded so we cannot simply wait here.
+	 */
+	pthread_mutex_lock(&se->lock);
+	if (--req->se->open_files > 0)
+		req->se->deferred_destroy_req = req;
+	else
+		destroy_now = true;
+	pthread_mutex_unlock(&se->lock);
+
+	if (destroy_now)
+		__fuse_destroy_now(req);
 }
 
 static void do_destroy(fuse_req_t req, fuse_ino_t nodeid, const void *inarg)
@@ -4310,8 +4395,15 @@ fuse_session_new_versioned(struct fuse_args *args,
 	list_init_nreq(&se->notify_list);
 	se->notify_ctr = 1;
 	pthread_mutex_init(&se->lock, NULL);
+	se->deferred_destroy_req = NULL;
 	sem_init(&se->mt_finish, 0, 0);
 	pthread_mutex_init(&se->mt_lock, NULL);
+
+	/*
+	 * Bias the open file counter by 1 so that we only try to run
+	 * __fuse_destroy_now after FUSE_DESTROY has been seen.
+	 */
+	se->open_files = 1;
 
 	err = pthread_key_create(&se->pipe_key, fuse_ll_pipe_destructor);
 	if (err) {
