@@ -1410,13 +1410,11 @@ static int mount_service_fsopen_mount(struct mount_service *mo,
 				      const struct stat *stbuf)
 {
 	char tmp[64];
-	unsigned long ms_flags;
+	unsigned long ms_flags = ntohl(oc->ms_flags);
 	unsigned int attr_flags;
 	int mfd;
 	int error;
 	int ret;
-
-	ms_flags = ms_flags_to_mount_attrs(ntohl(oc->ms_flags), &attr_flags);
 
 	ret = set_fsconfig_ms_flags(mo->fsopenfd, &ms_flags);
 	if (ret) {
@@ -1475,6 +1473,14 @@ static int mount_service_fsopen_mount(struct mount_service *mo,
 		error = errno;
 		fprintf(stderr, "%s: creating filesystem: %s\n",
 			mo->msgtag, strerror(error));
+		goto fail_fsconfig;
+	}
+
+	ms_flags = ms_flags_to_mount_attrs(ms_flags, &attr_flags);
+	if (ms_flags != 0) {
+		error = ENOTSUP;
+		fprintf(stderr, "%s: unsupported mount flags encountered\n",
+			mo->msgtag);
 		goto fail_fsconfig;
 	}
 
